@@ -12,6 +12,16 @@ NPC는 모각이(A), 집중이(B), 동동이(C) 세 개다. 필요한 수는 `ma
 | B·집중이 | 25~50분 | 30% | 토익 공부하기, 포트폴리오 수정하기, 자기소개서 작성하기, 전공 공부 |
 | C·동동이 | 15~35분 | 60% | 독서하기, 업무 계획 세우기, 아이디어 정리, 다이어리 쓰기 |
 
+NPC별 캐릭터는 [정책서의 변경 예정 정책 J44](https://docs.google.com/spreadsheets/d/1MuL886GcfMbgXKu-kcvjYYGwW5F8RjKKDeiLuEDxxGM/edit#gid=2105263312&range=J44)에 따라 고정한다.
+
+| NPC | 고정 캐릭터 | 응답 level |
+| --- | --- | --- |
+| A·모각이 | 상큼레몽 | 11 |
+| B·집중이 | 시크오렝 | 7 |
+| C·동동이 | 방울뽀모 | 2 |
+
+각 레벨의 기존 활성 캐릭터 이미지를 사용한다. 집중 시간이 늘거나 재입장해도 캐릭터와 레벨은 바뀌지 않는다.
+
 - 시간 범위 양 끝을 포함해 초 단위로 무작위 선택한다. 최초 작업은 해당 유형의 목록에서 무작위로 선택한다.
 - 실제 인원이 늘면 초과 NPC의 퇴장을 C→B→A 순으로 선정해 180~300초 뒤로 예약한다. 지연 동안 합계가 3명을 초과할 수 있다. 표시 인원이 정원을 넘는 경우 초과 NPC는 즉시 감축한다.
 - 인원이 부족하면 부재 중인 A→B→C 순으로 충원 대상을 골라 0~120초 뒤로 예약한다.
@@ -44,7 +54,7 @@ NPC는 모각이(A), 집중이(B), 동동이(C) 세 개다. 필요한 수는 `ma
       "npcType": "A",
       "nickname": "모각이",
       "profileUrl": null,
-      "level": 1,
+      "level": 11,
       "participationStatus": "PARTICIPATING",
       "enteredAt": "2026-11-04T18:00:00",
       "personalTimerSeconds": 30,
@@ -55,7 +65,7 @@ NPC는 모각이(A), 집중이(B), 동동이(C) 세 개다. 필요한 수는 `ma
       "npcType": "B",
       "nickname": "집중이",
       "profileUrl": null,
-      "level": 1,
+      "level": 7,
       "participationStatus": "PARTICIPATING",
       "enteredAt": "2026-11-04T18:00:00",
       "personalTimerSeconds": 20,
@@ -67,7 +77,7 @@ NPC는 모각이(A), 집중이(B), 동동이(C) 세 개다. 필요한 수는 `ma
 
 NPC의 `npcId`는 A/B/C인 고정 문자열이며 사용자 UUID가 아니다. 프론트는 `npcMembers`를 별도 표시 전용 카드로 합쳐 그리고, 응원·메이트·초대·사용자 프로필 이동을 비활성화한다. 기존 사용자 API에 NPC ID를 보내지 않는다. NPC는 사용자·Todo·집중 세션 DB 행, 출석·성장·누적 집중시간, 집중 체크 알림 수신자를 만들지 않는다.
 
-`enteredAt`은 기존 라운지 계약과 같이 KST 로컬 시각이다. `personalTimerSeconds`는 현재 NPC 입장 이후의 경과 초이며, 실제 사용자의 작업 누적시간과 구별한다. 입장 전 시각에는 0, 활동 종료 이후에는 해당 활동 길이로 제한한다. 이미지는 기존 활성 Lv.1 이미지를 공통 재사용하며 없으면 null이다. 프론트는 기본 이미지로 대체한다.
+`enteredAt`은 기존 라운지 계약과 같이 KST 로컬 시각이다. `personalTimerSeconds`는 현재 NPC 입장 이후의 경과 초이며, 실제 사용자의 작업 누적시간과 구별한다. 입장 전 시각에는 0, 활동 종료 이후에는 해당 활동 길이로 제한한다. 이미지는 NPC에 지정된 레벨의 기존 활성 캐릭터를 사용하며 없으면 null이다. 같은 레벨에 활성 캐릭터가 여러 개면 기존 기본 캐릭터 조회와 같이 가장 먼저 생성된 캐릭터를 사용한다. 프론트는 이미지가 null이면 기본 이미지로 대체하며, 이 경우에도 NPC의 고정 레벨은 유지한다.
 
 NPC 상태 변경 시 즉시, 타이머는 10초 간격으로 기존 presence 토픽에 전체 현황을 발행한다. NPC 갱신 이벤트의 `eventType`은 `NPC_UPDATE`, `changedUserId`는 null이다. 기존 ENTER/LEAVE/DISCONNECT 등의 메시지에도 같은 NPC 필드를 포함한다.
 

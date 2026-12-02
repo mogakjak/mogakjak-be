@@ -40,7 +40,7 @@ class OfficialLoungeNpcControllerTest {
         OfficialLoungeService service = mock(OfficialLoungeService.class);
         when(service.getSummary(userId)).thenReturn(OfficialLoungeSummaryResponse.builder()
                 .currentMemberCount(0L).displayMemberCount(1L).members(List.of())
-                .npcMembers(List.of(new LoungeNpcMemberResponse("A", LoungeNpcType.A, "모각이", null, 1,
+                .npcMembers(List.of(new LoungeNpcMemberResponse("A", LoungeNpcType.A, "모각이", "https://example.com/lemon.png", 11,
                         GroupParticipationStatus.PARTICIPATING, LocalDateTime.of(2026, 11, 4, 18, 0), 30L,
                         "코딩테스트 준비"))).build());
         var mvc = MockMvcBuilders.standaloneSetup(new OfficialLoungeController(service))
@@ -52,6 +52,8 @@ class OfficialLoungeNpcControllerTest {
                 .andExpect(jsonPath("$.data.members.length()").value(0))
                 .andExpect(jsonPath("$.data.npcMembers[0].npcId").value("A"))
                 .andExpect(jsonPath("$.data.npcMembers[0].npcType").value("A"))
+                .andExpect(jsonPath("$.data.npcMembers[0].level").value(11))
+                .andExpect(jsonPath("$.data.npcMembers[0].profileUrl").value("https://example.com/lemon.png"))
                 .andExpect(jsonPath("$.data.npcMembers[0].enteredAt").value("2026-11-04T18:00:00"))
                 .andExpect(jsonPath("$.data.npcMembers[0].userId").doesNotExist())
                 .andExpect(jsonPath("$.data.npcMembers[0].personalTimerSeconds").value(30));
