@@ -101,7 +101,7 @@ class OfficialLoungeNpcContractTest {
     }
 
     private LoungeNpcMemberResponse npc(LoungeNpcType type) {
-        return new LoungeNpcMemberResponse(type.name(), type, type.nickname(), null, 1,
+        return new LoungeNpcMemberResponse(type.name(), type, type.nickname(), null, type.characterLevel(),
                 GroupParticipationStatus.PARTICIPATING, LocalDateTime.of(2026, 11, 4, 18, 0), 30L,
                 type.tasks().getFirst());
     }

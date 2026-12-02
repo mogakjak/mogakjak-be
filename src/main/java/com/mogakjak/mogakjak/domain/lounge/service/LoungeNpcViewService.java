@@ -15,6 +15,9 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -42,16 +45,24 @@ public class LoungeNpcViewService {
             if (present.isEmpty()) {
                 return List.of();
             }
-            String image = imageCharacterRepository.findFirstByLevelAndIsActiveTrueOrderByCreatedAtAsc(1)
-                    .map(ImageCharacter::getImageUrl).orElse(null);
+            List<Integer> characterLevels = present.stream()
+                    .map(state -> state.type().characterLevel()).distinct().toList();
+            Map<Integer, ImageCharacter> charactersByLevel = imageCharacterRepository
+                    .findAllByLevelInAndIsActiveTrueOrderByCreatedAtAsc(characterLevels).stream()
+                    .collect(Collectors.toMap(ImageCharacter::getLevel, Function.identity(), (first, ignored) -> first));
             long now = clock.millis();
-            return present.stream().map(state -> new LoungeNpcMemberResponse(
-                    state.type().name(), state.type(), state.type().nickname(), image, 1,
-                    GroupParticipationStatus.PARTICIPATING,
-                    LocalDateTime.ofInstant(Instant.ofEpochMilli(state.enteredAt()), SEOUL),
-                    Math.max(0, Math.min(now, state.activityEndsAt()) - state.enteredAt()) / 1000,
-                    state.type().tasks().get(state.taskIndex())
-            )).toList();
+            return present.stream().map(state -> {
+                int level = state.type().characterLevel();
+                ImageCharacter character = charactersByLevel.get(level);
+                return new LoungeNpcMemberResponse(
+                        state.type().name(), state.type(), state.type().nickname(),
+                        character == null ? null : character.getImageUrl(), level,
+                        GroupParticipationStatus.PARTICIPATING,
+                        LocalDateTime.ofInstant(Instant.ofEpochMilli(state.enteredAt()), SEOUL),
+                        Math.max(0, Math.min(now, state.activityEndsAt()) - state.enteredAt()) / 1000,
+                        state.type().tasks().get(state.taskIndex())
+                );
+            }).toList();
         } catch (RuntimeException e) {
             log.warn("NPC 표시를 읽지 못했습니다. 실제 사용자 현황만 반환합니다.", e);
             return List.of();

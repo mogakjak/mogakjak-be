@@ -65,7 +65,7 @@ class LoungeNpcWebSocketRedisTest {
                     @Override public Type getPayloadType(StompHeaders headers) { return Map.class; }
                     @Override public void handleFrame(StompHeaders headers, Object payload) { received.add(payload); }
                 });
-                var npc = new LoungeNpcMemberResponse("A", LoungeNpcType.A, "모각이", null, 1,
+                var npc = new LoungeNpcMemberResponse("A", LoungeNpcType.A, "모각이", "https://example.com/lemon.png", 11,
                         GroupParticipationStatus.PARTICIPATING, LocalDateTime.of(2026, 11, 4, 18, 0), 30L,
                         "코딩테스트 준비");
                 var payload = OfficialLoungePresenceUpdateDto.builder().eventType("NPC_UPDATE")
@@ -85,6 +85,8 @@ class LoungeNpcWebSocketRedisTest {
                 assertEquals(0, actual.get("currentMemberCount").intValue());
                 assertEquals(1, actual.get("displayMemberCount").intValue());
                 assertEquals("A", actual.get("npcMembers").get(0).get("npcId").textValue());
+                assertEquals(11, actual.get("npcMembers").get(0).get("level").intValue());
+                assertEquals("https://example.com/lemon.png", actual.get("npcMembers").get(0).get("profileUrl").textValue());
                 assertEquals("2026-11-04T18:00:00", actual.get("npcMembers").get(0).get("enteredAt").textValue());
                 assertEquals(30, actual.get("npcMembers").get(0).get("personalTimerSeconds").intValue());
                 assertEquals(0, actual.get("members").size());
