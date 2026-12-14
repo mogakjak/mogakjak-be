@@ -27,7 +27,7 @@ public class ChatOutboundGuard implements ExecutorChannelInterceptor {
         if (destination == null || !destination.path().equals(SimpMessageHeaderAccessor.getDestination(headers))) return false;
         try {
             var principal = sessions.principal(sessionId);
-            principal.requireUnexpired(clock);
+            if (destination.chat()) principal.requireUnexpired(clock);
             destination.authorize(principal, access);
             return true;
         } catch (ChatAccessException e) {

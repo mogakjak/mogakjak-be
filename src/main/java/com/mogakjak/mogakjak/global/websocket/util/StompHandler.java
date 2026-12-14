@@ -42,12 +42,12 @@ public class StompHandler implements ChannelInterceptor {
                 sessions.unsubscribe(sessionId, accessor.getSubscriptionId()); return message;
             }
             var principal = sessions.principal(sessionId);
-            principal.requireUnexpired(clock);
             if (accessor.getUser() != null && !principal.getName().equals(accessor.getUser().getName())) throw ChatAccessException.forbidden();
             // Deny server-only MESSAGE/CONNECTED/etc too, not just ordinary client SEND.
             if (command != StompCommand.SUBSCRIBE) throw ChatAccessException.forbidden();
             if (command == StompCommand.SUBSCRIBE) {
                 var destination = ChatDestination.parse(accessor.getDestination());
+                if (destination.chat()) principal.requireUnexpired(clock);
                 destination.authorize(principal, access);
                 sessions.subscribe(sessionId, accessor.getSubscriptionId(), destination);
             }

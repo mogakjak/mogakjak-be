@@ -76,6 +76,17 @@ class ChatSocketGuardTest {
         assertThrows(MessageDeliveryException.class, () -> subscribe("chat", "/topic/user/" + me + "/chat"));
         assertNull(outbound.preSend(delivery("chat", "/topic/user/" + me + "/chat"), mock(MessageChannel.class)));
     }
+    @Test void existingPersonalNotificationLifetimeIsPreservedAfterChatTokenExpiry() {
+        String personal = "/topic/user/" + me + "/poke";
+        subscribe("personal", personal);
+        var later = Clock.offset(clock, Duration.ofMinutes(2));
+        var oldStream = new ChatOutboundGuard(sessions, access, later);
+        assertNotNull(oldStream.preSend(delivery("personal", personal), mock(MessageChannel.class)));
+        var newInbound = new StompHandler(tokens, access, sessions, later);
+        var headers = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        headers.setSessionId("s1"); headers.setSubscriptionId("expired-chat"); headers.setDestination(path);
+        assertThrows(MessageDeliveryException.class, () -> newInbound.preSend(packet(headers), mock(MessageChannel.class)));
+    }
     private void subscribe(String id, String destination) {
         var h = StompHeaderAccessor.create(StompCommand.SUBSCRIBE); h.setSessionId("s1"); h.setSubscriptionId(id); h.setDestination(destination);
         inbound.preSend(packet(h), mock(MessageChannel.class));
