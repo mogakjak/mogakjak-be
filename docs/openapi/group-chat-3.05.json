@@ -1,0 +1,1349 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "모각작 그룹 채팅 3.05 구현 전 계약 (#112)",
+    "version": "3.05-contract.1",
+    "description": "서버 구현은 #113~#119에서 진행한다. 아직 운영 가능한 API가 아니다. 정책/이벤트/동기화의 규범적 설명은 docs/group-chat-contract.md 참조."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "호출하는 서버와 동일 origin. 배포 URL을 새로 가정하지 않음."
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Group chat 3.05"
+    }
+  ],
+  "paths": {
+    "/api/groups/{groupId}/chat/messages": {
+      "parameters": [
+        {
+          "name": "groupId",
+          "in": "path",
+          "required": true,
+          "description": "일반 그룹/공식라운지의 기존 Group UUID",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "example": "11111111-1111-4111-8111-111111111111"
+        }
+      ],
+      "post": {
+        "operationId": "sendGroupChatMessage",
+        "tags": [
+          "Group chat 3.05"
+        ],
+        "summary": "메시지 전송 및 멱등 재시도",
+        "description": "인증 사용자로 발신자 결정. (groupId,userId,clientMessageId) 유일. 같은 ID/본문 재시도는 기존 메시지 200, 최초 저장 201. 다른 본문은 409. 저장 성공 후 이벤트 실패로 재저장하지 않는다.",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "201": {
+            "description": "최초 저장 확정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                },
+                "examples": {
+                  "created": {
+                    "value": {
+                      "statusCode": 201,
+                      "message": "OK",
+                      "data": {
+                        "id": "44444444-4444-4444-8444-444444444444",
+                        "groupId": "11111111-1111-4111-8111-111111111111",
+                        "sequence": "41",
+                        "clientMessageId": "33333333-3333-4333-8333-333333333333",
+                        "content": "오늘도 파이팅! 😀",
+                        "sentAt": "2026-12-13T18:00:00.123+09:00",
+                        "sender": {
+                          "userId": "22222222-2222-4222-8222-222222222222",
+                          "nickname": "모각이",
+                          "profileUrl": null,
+                          "groupRole": "MEMBER",
+                          "isDeleted": false
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "동일 요청의 기존 메시지",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                },
+                "examples": {
+                  "replayed": {
+                    "value": {
+                      "statusCode": 200,
+                      "message": "OK",
+                      "data": {
+                        "id": "44444444-4444-4444-8444-444444444444",
+                        "groupId": "11111111-1111-4111-8111-111111111111",
+                        "sequence": "41",
+                        "clientMessageId": "33333333-3333-4333-8333-333333333333",
+                        "content": "오늘도 파이팅! 😀",
+                        "sentAt": "2026-12-13T18:00:00.123+09:00",
+                        "sender": {
+                          "userId": "22222222-2222-4222-8222-222222222222",
+                          "nickname": "모각이",
+                          "profileUrl": null,
+                          "groupRole": "MEMBER",
+                          "isDeleted": false
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "실제 HTTP 상태와 statusCode가 일치하는 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatError"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "statusCode": 409,
+                      "message": "요청을 처리할 수 없습니다.",
+                      "data": null,
+                      "code": "CHAT_IDEMPOTENCY_CONFLICT"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessageRequest"
+              },
+              "example": {
+                "clientMessageId": "33333333-3333-4333-8333-333333333333",
+                "content": "오늘도 파이팅! 😀"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getGroupChatMessages",
+        "tags": [
+          "Group chat 3.05"
+        ],
+        "summary": "최신·이전·누락 메시지 조회",
+        "description": "모든 결과는 오름차순. before/after 동시 지정 금지. snapshotSequence는 after 모드에서만 허용하며 같은 복구의 페이지마다 유지. 0<=after<=snapshot<=head, 1<=before<=head+1. 커밋 순서 보장 필수. after hasMore=false일 때 snapshot까지 복구 완료.",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "200": {
+            "description": "메시지 페이지",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagePageResponse"
+                },
+                "examples": {
+                  "latest": {
+                    "value": {
+                      "statusCode": 200,
+                      "message": "OK",
+                      "data": {
+                        "items": [
+                          {
+                            "id": "44444444-4444-4444-8444-444444444444",
+                            "groupId": "11111111-1111-4111-8111-111111111111",
+                            "sequence": "41",
+                            "clientMessageId": "33333333-3333-4333-8333-333333333333",
+                            "content": "오늘도 파이팅! 😀",
+                            "sentAt": "2026-12-13T18:00:00.123+09:00",
+                            "sender": {
+                              "userId": "22222222-2222-4222-8222-222222222222",
+                              "nickname": "모각이",
+                              "profileUrl": null,
+                              "groupRole": "MEMBER",
+                              "isDeleted": false
+                            }
+                          },
+                          {
+                            "id": "55555555-5555-4555-8555-555555555555",
+                            "groupId": "11111111-1111-4111-8111-111111111111",
+                            "sequence": "42",
+                            "clientMessageId": "66666666-6666-4666-8666-666666666666",
+                            "content": "같이 힘내요!",
+                            "sentAt": "2026-12-13T18:00:01.123+09:00",
+                            "sender": {
+                              "userId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                              "nickname": "작업자",
+                              "profileUrl": null,
+                              "groupRole": "MEMBER",
+                              "isDeleted": false
+                            }
+                          }
+                        ],
+                        "hasMore": false,
+                        "nextBeforeSequence": null,
+                        "nextAfterSequence": null,
+                        "snapshotSequence": "42"
+                      }
+                    }
+                  },
+                  "empty": {
+                    "value": {
+                      "statusCode": 200,
+                      "message": "OK",
+                      "data": {
+                        "items": [],
+                        "hasMore": false,
+                        "nextBeforeSequence": null,
+                        "nextAfterSequence": null,
+                        "snapshotSequence": "0"
+                      }
+                    }
+                  },
+                  "older": {
+                    "value": {
+                      "statusCode": 200,
+                      "message": "OK",
+                      "data": {
+                        "items": [
+                          {
+                            "id": "44444444-4444-4444-8444-444444444444",
+                            "groupId": "11111111-1111-4111-8111-111111111111",
+                            "sequence": "41",
+                            "clientMessageId": "33333333-3333-4333-8333-333333333333",
+                            "content": "오늘도 파이팅! 😀",
+                            "sentAt": "2026-12-13T18:00:00.123+09:00",
+                            "sender": {
+                              "userId": "22222222-2222-4222-8222-222222222222",
+                              "nickname": "모각이",
+                              "profileUrl": null,
+                              "groupRole": "MEMBER",
+                              "isDeleted": false
+                            }
+                          }
+                        ],
+                        "hasMore": true,
+                        "nextBeforeSequence": "41",
+                        "nextAfterSequence": null,
+                        "snapshotSequence": "42"
+                      }
+                    }
+                  },
+                  "recovery": {
+                    "value": {
+                      "statusCode": 200,
+                      "message": "OK",
+                      "data": {
+                        "items": [
+                          {
+                            "id": "44444444-4444-4444-8444-444444444444",
+                            "groupId": "11111111-1111-4111-8111-111111111111",
+                            "sequence": "41",
+                            "clientMessageId": "33333333-3333-4333-8333-333333333333",
+                            "content": "오늘도 파이팅! 😀",
+                            "sentAt": "2026-12-13T18:00:00.123+09:00",
+                            "sender": {
+                              "userId": "22222222-2222-4222-8222-222222222222",
+                              "nickname": "모각이",
+                              "profileUrl": null,
+                              "groupRole": "MEMBER",
+                              "isDeleted": false
+                            }
+                          }
+                        ],
+                        "hasMore": true,
+                        "nextBeforeSequence": null,
+                        "nextAfterSequence": "41",
+                        "snapshotSequence": "42"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "beforeSequence",
+            "in": "query",
+            "required": false,
+            "description": "이 순서 미만의 가까운 N개. after와 함께 사용 금지.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "maxLength": 19,
+              "description": "그룹 내 확정 순서. 10진 문자열. 최대 9223372036854775807."
+            }
+          },
+          {
+            "name": "afterSequence",
+            "in": "query",
+            "required": false,
+            "description": "이 순서 초과부터 조회. before와 함께 사용 금지.",
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,18})$",
+              "maxLength": 19,
+              "description": "그룹 내 확정 순서. 10진 문자열. 최대 9223372036854775807."
+            }
+          },
+          {
+            "name": "snapshotSequence",
+            "in": "query",
+            "required": false,
+            "description": "after 복구의 고정 상한. 첫 페이지 생략 시 서버 캡처.",
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,18})$",
+              "maxLength": 19,
+              "description": "그룹 내 확정 순서. 10진 문자열. 최대 9223372036854775807."
+            }
+          }
+        ]
+      }
+    },
+    "/api/groups/{groupId}/chat/state": {
+      "parameters": [
+        {
+          "name": "groupId",
+          "in": "path",
+          "required": true,
+          "description": "일반 그룹/공식라운지의 기존 Group UUID",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "example": "11111111-1111-4111-8111-111111111111"
+        }
+      ],
+      "get": {
+        "operationId": "getGroupChatState",
+        "tags": [
+          "Group chat 3.05"
+        ],
+        "summary": "내 확인 위치 및 New 상태",
+        "description": "본인 발신 제외. 일반 그룹 신규/재가입 시 가입 head로 초기화. 공식라운지는 최초 이용 시만 초기화하고 재입장 시 유지.",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "200": {
+            "description": "그룹별 내 상태",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StateResponse"
+                },
+                "examples": {
+                  "unread": {
+                    "value": {
+                      "statusCode": 200,
+                      "message": "OK",
+                      "data": {
+                        "groupId": "11111111-1111-4111-8111-111111111111",
+                        "lastReadSequence": "40",
+                        "latestSequence": "42",
+                        "latestOtherSequence": "41",
+                        "hasNew": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{groupId}/chat/read-state": {
+      "parameters": [
+        {
+          "name": "groupId",
+          "in": "path",
+          "required": true,
+          "description": "일반 그룹/공식라운지의 기존 Group UUID",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "example": "11111111-1111-4111-8111-111111111111"
+        }
+      ],
+      "put": {
+        "operationId": "updateGroupChatReadState",
+        "tags": [
+          "Group chat 3.05"
+        ],
+        "summary": "수신한 위치까지 확인 상태 갱신",
+        "description": "max(기존,요청) 원자 갱신. 실제 그룹 메시지 순서 또는 시작 위치 0. 0은 메시지 유무와 관계없이 무변경 요청으로 허용한다. 서버 최신 head로 무조건 확인하지 않는다. 열린 창에서 과거 내역 조회 중 수신도 확인 대상.",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "200": {
+            "description": "갱신된 내 상태",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StateResponse"
+                },
+                "examples": {
+                  "read": {
+                    "value": {
+                      "statusCode": 200,
+                      "message": "OK",
+                      "data": {
+                        "groupId": "11111111-1111-4111-8111-111111111111",
+                        "lastReadSequence": "42",
+                        "latestSequence": "42",
+                        "latestOtherSequence": "41",
+                        "hasNew": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadStateRequest"
+              },
+              "example": {
+                "lastReadSequence": "42"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{groupId}/chat/senders": {
+      "parameters": [
+        {
+          "name": "groupId",
+          "in": "path",
+          "required": true,
+          "description": "일반 그룹/공식라운지의 기존 Group UUID",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "example": "11111111-1111-4111-8111-111111111111"
+        }
+      ],
+      "get": {
+        "operationId": "getGroupChatSenders",
+        "tags": [
+          "Group chat 3.05"
+        ],
+        "summary": "대화 발신자의 최신 표시 정보 일괄 조회",
+        "description": "그룹 탈퇴 발신자도 허용. 현재 그룹 역할과 계정 탈퇴 익명 표시 적용. 이메일 미포함.",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "200": {
+            "description": "요청한 발신자 정보",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendersResponse"
+                },
+                "examples": {
+                  "active": {
+                    "value": {
+                      "statusCode": 200,
+                      "message": "OK",
+                      "data": {
+                        "items": [
+                          {
+                            "userId": "22222222-2222-4222-8222-222222222222",
+                            "nickname": "모각이",
+                            "profileUrl": null,
+                            "groupRole": "MEMBER",
+                            "isDeleted": false
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "deleted": {
+                    "value": {
+                      "statusCode": 200,
+                      "message": "OK",
+                      "data": {
+                        "items": [
+                          {
+                            "userId": "22222222-2222-4222-8222-222222222222",
+                            "nickname": "탈퇴한 사용자",
+                            "profileUrl": null,
+                            "groupRole": null,
+                            "isDeleted": true
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "userIds",
+            "in": "query",
+            "required": true,
+            "description": "이 그룹에 메시지를 보낸 사용자만 허용. 없는 발신자는 400 CHAT_INVALID_SENDER.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100,
+              "uniqueItems": true
+            },
+            "style": "form",
+            "explode": false,
+            "example": [
+              "22222222-2222-4222-8222-222222222222"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Sender": {
+        "type": "object",
+        "required": [
+          "userId",
+          "nickname",
+          "profileUrl",
+          "groupRole",
+          "isDeleted"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "profileUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "groupRole": {
+            "type": "string",
+            "enum": [
+              "HOST",
+              "MEMBER",
+              null
+            ],
+            "nullable": true
+          },
+          "isDeleted": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "현재 표시 정보. 계정 탈퇴자는 nickname=탈퇴한 사용자, profileUrl=null, groupRole=null. 그룹 탈퇴자는 최신 정보와 groupRole=null."
+      },
+      "ChatMessage": {
+        "type": "object",
+        "required": [
+          "id",
+          "groupId",
+          "sequence",
+          "clientMessageId",
+          "content",
+          "sentAt",
+          "sender"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "groupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "maxLength": 19,
+            "description": "그룹 내 확정 순서. 10진 문자열. 최대 9223372036854775807."
+          },
+          "clientMessageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sender": {
+            "$ref": "#/components/schemas/Sender"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChatState": {
+        "type": "object",
+        "required": [
+          "groupId",
+          "lastReadSequence",
+          "latestSequence",
+          "latestOtherSequence",
+          "hasNew"
+        ],
+        "properties": {
+          "groupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lastReadSequence": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "maxLength": 19,
+            "description": "그룹 내 확정 순서. 10진 문자열. 최대 9223372036854775807."
+          },
+          "latestSequence": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "maxLength": 19,
+            "description": "그룹 내 확정 순서. 10진 문자열. 최대 9223372036854775807."
+          },
+          "latestOtherSequence": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "maxLength": 19,
+            "description": "그룹 내 확정 순서. 10진 문자열. 최대 9223372036854775807."
+          },
+          "hasNew": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "동일한 커밋 조회 상한에서 계산한다. hasNew=(latestOtherSequence>lastReadSequence), 본인 메시지 제외."
+      },
+      "MessagePage": {
+        "type": "object",
+        "required": [
+          "items",
+          "hasMore",
+          "nextBeforeSequence",
+          "nextAfterSequence",
+          "snapshotSequence"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "nextBeforeSequence": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "maxLength": 19,
+            "description": "그룹 내 확정 순서. 10진 문자열. 최대 9223372036854775807.",
+            "nullable": true
+          },
+          "nextAfterSequence": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "maxLength": 19,
+            "description": "그룹 내 확정 순서. 10진 문자열. 최대 9223372036854775807.",
+            "nullable": true
+          },
+          "snapshotSequence": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "maxLength": 19,
+            "description": "그룹 내 확정 순서. 10진 문자열. 최대 9223372036854775807."
+          }
+        },
+        "additionalProperties": false,
+        "description": "items는 모든 모드에서 sequence 오름차순. 최신/이전 모드는 nextBeforeSequence, 이후 복구 모드는 nextAfterSequence만 사용. hasMore=false이면 두 next는 null."
+      },
+      "SendMessageRequest": {
+        "type": "object",
+        "required": [
+          "clientMessageId",
+          "content"
+        ],
+        "properties": {
+          "clientMessageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Unicode 코드 포인트 수. 공백/줄바꿈/문법 포함 원문 보존. Unicode White_Space+U+200B/U+FEFF만 있는 본문과 잘못된 서로게이트는 거부. 정규화/trim/서버 절단 없음."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReadStateRequest": {
+        "type": "object",
+        "required": [
+          "lastReadSequence"
+        ],
+        "properties": {
+          "lastReadSequence": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "maxLength": 19,
+            "description": "그룹 내 확정 순서. 10진 문자열. 최대 9223372036854775807."
+          }
+        },
+        "additionalProperties": false,
+        "description": "같은 그룹에서 실제 수신한 메시지 순서 또는 시작 위치 0. 0은 메시지 유무와 관계없이 무변경 요청으로 허용한다. max(기존, 요청)로 갱신하며 미래/존재하지 않는 양수 위치는 400."
+      },
+      "ChatError": {
+        "type": "object",
+        "required": [
+          "statusCode",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "statusCode": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "CHAT_INVALID_REQUEST",
+              "CHAT_EMPTY_CONTENT",
+              "CHAT_CONTENT_TOO_LONG",
+              "CHAT_INVALID_CURSOR",
+              "CHAT_INVALID_READ_POSITION",
+              "CHAT_INVALID_SENDER",
+              "CHAT_ACCESS_DENIED",
+              "CHAT_GROUP_NOT_FOUND",
+              "CHAT_IDEMPOTENCY_CONFLICT",
+              "CHAT_INTERNAL_ERROR",
+              "CHAT_TEMPORARILY_UNAVAILABLE"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "description": "채팅 도메인 오류는 code 제공. 기존 인증/약관 필터 오류에는 code가 없을 수 있음. 새 채팅 경로에서는 실제 HTTP 상태와 statusCode 일치."
+      },
+      "MessageResponse": {
+        "type": "object",
+        "required": [
+          "statusCode",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "statusCode": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChatMessage"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MessagePageResponse": {
+        "type": "object",
+        "required": [
+          "statusCode",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "statusCode": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MessagePage"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StateResponse": {
+        "type": "object",
+        "required": [
+          "statusCode",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "statusCode": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChatState"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SendersResponse": {
+        "type": "object",
+        "required": [
+          "statusCode",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "statusCode": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Sender"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "MessageCreatedEvent": {
+        "type": "object",
+        "required": [
+          "type",
+          "message"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "CHAT_MESSAGE_CREATED"
+            ]
+          },
+          "message": {
+            "$ref": "#/components/schemas/ChatMessage"
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "type": "CHAT_MESSAGE_CREATED",
+          "message": {
+            "id": "44444444-4444-4444-8444-444444444444",
+            "groupId": "11111111-1111-4111-8111-111111111111",
+            "sequence": "41",
+            "clientMessageId": "33333333-3333-4333-8333-333333333333",
+            "content": "오늘도 파이팅! 😀",
+            "sentAt": "2026-12-13T18:00:00.123+09:00",
+            "sender": {
+              "userId": "22222222-2222-4222-8222-222222222222",
+              "nickname": "모각이",
+              "profileUrl": null,
+              "groupRole": "MEMBER",
+              "isDeleted": false
+            }
+          }
+        }
+      },
+      "ReadStateUpdatedEvent": {
+        "type": "object",
+        "required": [
+          "type",
+          "groupId",
+          "lastReadSequence"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "CHAT_READ_STATE_UPDATED"
+            ]
+          },
+          "groupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lastReadSequence": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "maxLength": 19,
+            "description": "그룹 내 확정 순서. 10진 문자열. 최대 9223372036854775807."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "type": "CHAT_READ_STATE_UPDATED",
+          "groupId": "11111111-1111-4111-8111-111111111111",
+          "lastReadSequence": "41"
+        }
+      },
+      "SendersInvalidatedEvent": {
+        "type": "object",
+        "required": [
+          "type",
+          "groupId",
+          "userIds"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "CHAT_SENDERS_INVALIDATED"
+            ]
+          },
+          "groupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "type": "CHAT_SENDERS_INVALIDATED",
+          "groupId": "11111111-1111-4111-8111-111111111111",
+          "userIds": [
+            "22222222-2222-4222-8222-222222222222"
+          ]
+        }
+      },
+      "AccessRevokedEvent": {
+        "type": "object",
+        "required": [
+          "type",
+          "groupId",
+          "reason"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "CHAT_ACCESS_REVOKED"
+            ]
+          },
+          "groupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "MEMBERSHIP_ENDED",
+              "LOUNGE_LEFT",
+              "GROUP_DELETED",
+              "ACCOUNT_DELETED"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "type": "CHAT_ACCESS_REVOKED",
+          "groupId": "11111111-1111-4111-8111-111111111111",
+          "reason": "LOUNGE_LEFT"
+        }
+      },
+      "SubscriptionReadyEvent": {
+        "type": "object",
+        "required": [
+          "type",
+          "subscriptionId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "CHAT_SUBSCRIPTION_READY"
+            ]
+          },
+          "subscriptionId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "type": "CHAT_SUBSCRIPTION_READY",
+          "subscriptionId": "chat-group-1"
+        }
+      },
+      "ChatEvent": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/MessageCreatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ReadStateUpdatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SendersInvalidatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AccessRevokedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SubscriptionReadyEvent"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "CHAT_MESSAGE_CREATED": "#/components/schemas/MessageCreatedEvent",
+            "CHAT_READ_STATE_UPDATED": "#/components/schemas/ReadStateUpdatedEvent",
+            "CHAT_SENDERS_INVALIDATED": "#/components/schemas/SendersInvalidatedEvent",
+            "CHAT_ACCESS_REVOKED": "#/components/schemas/AccessRevokedEvent",
+            "CHAT_SUBSCRIPTION_READY": "#/components/schemas/SubscriptionReadyEvent"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "실제 HTTP 상태와 statusCode가 일치하는 오류",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ChatError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "statusCode": 400,
+                  "message": "요청을 처리할 수 없습니다.",
+                  "data": null,
+                  "code": "CHAT_INVALID_REQUEST"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "실제 HTTP 상태와 statusCode가 일치하는 오류",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ChatError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "statusCode": 401,
+                  "message": "요청을 처리할 수 없습니다.",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "실제 HTTP 상태와 statusCode가 일치하는 오류",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ChatError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "statusCode": 403,
+                  "message": "요청을 처리할 수 없습니다.",
+                  "data": null,
+                  "code": "CHAT_ACCESS_DENIED"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "실제 HTTP 상태와 statusCode가 일치하는 오류",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ChatError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "statusCode": 404,
+                  "message": "요청을 처리할 수 없습니다.",
+                  "data": null,
+                  "code": "CHAT_GROUP_NOT_FOUND"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error500": {
+        "description": "실제 HTTP 상태와 statusCode가 일치하는 오류",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ChatError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "statusCode": 500,
+                  "message": "요청을 처리할 수 없습니다.",
+                  "data": null,
+                  "code": "CHAT_INTERNAL_ERROR"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "실제 HTTP 상태와 statusCode가 일치하는 오류",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ChatError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "statusCode": 503,
+                  "message": "요청을 처리할 수 없습니다.",
+                  "data": null,
+                  "code": "CHAT_TEMPORARILY_UNAVAILABLE"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-stomp": {
+    "endpoint": "/connect",
+    "transport": "SockJS",
+    "connectHeaders": {
+      "Authorization": "Bearer <accessToken>"
+    },
+    "groupSubscription": "/topic/group/{groupId}/chat",
+    "personalSubscription": "/topic/user/{userId}/chat",
+    "sendMessage": "HTTP POST only; no chat STOMP SEND",
+    "ready": "CHAT_SUBSCRIPTION_READY를 해당 세션/구독에 직접 전달한 뒤 최초/복구 조회. Simple Broker receipt에 의존하지 않음.",
+    "eventSchema": {
+      "$ref": "#/components/schemas/ChatEvent"
+    },
+    "examples": [
+      {
+        "type": "CHAT_MESSAGE_CREATED",
+        "message": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "groupId": "11111111-1111-4111-8111-111111111111",
+          "sequence": "41",
+          "clientMessageId": "33333333-3333-4333-8333-333333333333",
+          "content": "오늘도 파이팅! 😀",
+          "sentAt": "2026-12-13T18:00:00.123+09:00",
+          "sender": {
+            "userId": "22222222-2222-4222-8222-222222222222",
+            "nickname": "모각이",
+            "profileUrl": null,
+            "groupRole": "MEMBER",
+            "isDeleted": false
+          }
+        }
+      },
+      {
+        "type": "CHAT_READ_STATE_UPDATED",
+        "groupId": "11111111-1111-4111-8111-111111111111",
+        "lastReadSequence": "41"
+      },
+      {
+        "type": "CHAT_SENDERS_INVALIDATED",
+        "groupId": "11111111-1111-4111-8111-111111111111",
+        "userIds": [
+          "22222222-2222-4222-8222-222222222222"
+        ]
+      },
+      {
+        "type": "CHAT_ACCESS_REVOKED",
+        "groupId": "11111111-1111-4111-8111-111111111111",
+        "reason": "LOUNGE_LEFT"
+      },
+      {
+        "type": "CHAT_SUBSCRIPTION_READY",
+        "subscriptionId": "chat-group-1"
+      }
+    ]
+  },
+  "externalDocs": {
+    "url": "https://github.com/mogakjak/mogakjak-be/issues/112",
+    "description": "정책 확정 및 전체 구현 순서"
+  }
+}
