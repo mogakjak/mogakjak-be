@@ -1,6 +1,7 @@
 package com.mogakjak.mogakjak.global.auth.security.filter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mogakjak.mogakjak.domain.chat.security.ChatHttpPaths;
 import com.mogakjak.mogakjak.global.auth.security.CustomUserDetails;
 import com.mogakjak.mogakjak.global.common.ApiResponse;
 import com.mogakjak.mogakjak.global.exception.status.ErrorCode;
@@ -28,6 +29,7 @@ public class AgreementGateFilter extends OncePerRequestFilter {
         String path = request.getServletPath();
 
         return !path.startsWith("/api/")
+                || ChatHttpPaths.isChatApi(request)
                 || path.equals("/api/users/agreements")
                 || path.startsWith("/api/groups/meta/");
     }

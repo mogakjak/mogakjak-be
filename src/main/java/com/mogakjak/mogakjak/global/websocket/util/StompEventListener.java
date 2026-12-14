@@ -4,6 +4,7 @@ import com.mogakjak.mogakjak.domain.timer.repository.ActiveFocusSessionRepositor
 import com.mogakjak.mogakjak.domain.user.entity.User;
 import com.mogakjak.mogakjak.domain.user.repository.UserRepository;
 import com.mogakjak.mogakjak.global.auth.security.util.JwtUtil;
+import com.mogakjak.mogakjak.domain.chat.security.ChatSocketPrincipal;
 import com.mogakjak.mogakjak.domain.lounge.service.OfficialLoungePresenceService;
 import com.mogakjak.mogakjak.domain.lounge.service.OfficialLoungeService;
 import com.mogakjak.mogakjak.global.websocket.service.UserActiveStatusService;
@@ -101,12 +102,12 @@ public class StompEventListener {
         // 세션 ID로 userId 찾기 (매핑에서 먼저 확인)
         try {
             String sessionId = accessor.getSessionId();
-            UUID userId = sessionUserIdMap.get(sessionId);
+            UUID userId = sessionUserIdMap.remove(sessionId);
             
             // 매핑에서 찾지 못하면 토큰에서 추출 시도
             if (userId == null) {
                 log.warn("WebSocket 해제: 세션 매핑에서 userId를 찾을 수 없음, 토큰에서 추출 시도: sessionId={}", sessionId);
-                userId = extractUserIdFromEvent(accessor);
+                // DISCONNECT events may repeat. Only a registered connection decrements presence.
             } else {
                 log.info("WebSocket 해제: 세션 매핑에서 userId 찾음: sessionId={}, userId={}", sessionId, userId);
             }
@@ -171,6 +172,7 @@ public class StompEventListener {
      * StompHeaderAccessor에서 토큰을 추출하여 사용자 ID를 반환
      */
     private UUID extractUserIdFromEvent(StompHeaderAccessor accessor) {
+        if (accessor.getUser() instanceof ChatSocketPrincipal principal) return principal.userId();
         try {
             String token = null;
 
@@ -191,8 +193,6 @@ public class StompEventListener {
 
             if (token == null || token.isEmpty()) {
                 log.warn("토큰을 찾을 수 없습니다. sessionId={}", accessor.getSessionId());
-                log.warn("헤더에서 토큰 찾기 시도: bearerToken={}", bearerToken);
-                log.warn("세션 속성: {}", accessor.getSessionAttributes());
                 return null;
             }
 

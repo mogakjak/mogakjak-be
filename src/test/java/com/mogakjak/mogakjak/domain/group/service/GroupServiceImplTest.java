@@ -65,6 +65,9 @@ import com.mogakjak.mogakjak.domain.invitation.entity.InvitationStatus;
 class GroupServiceImplTest {
 
     @Mock
+    private com.mogakjak.mogakjak.domain.chat.service.GroupChatStorageService groupChatStorage;
+
+    @Mock
     private UserRepository userRepository;
 
     @Mock
@@ -724,7 +727,8 @@ class GroupServiceImplTest {
 
         when(userRepository.findById(inviteeId)).thenReturn(Optional.of(invitee));
         when(invitationRepository.findById(invitationId)).thenReturn(Optional.of(invitation));
-        when(userGroupRepository.findByUserAndGroup(invitee, group)).thenReturn(Optional.of(existingUserGroup));
+        when(groupRepository.findByIdForUpdate(group.getId())).thenReturn(Optional.of(group));
+        when(userGroupRepository.findForChatMutation(invitee, group)).thenReturn(Optional.of(existingUserGroup));
 
         groupService.acceptInvitation(invitationId, inviteeId);
 

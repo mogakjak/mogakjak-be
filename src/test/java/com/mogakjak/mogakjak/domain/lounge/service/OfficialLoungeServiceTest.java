@@ -103,6 +103,11 @@ class OfficialLoungeServiceTest {
     @InjectMocks
     private OfficialLoungeService officialLoungeService;
 
+    @org.junit.jupiter.api.BeforeEach
+    void lockedLookupUsesExistingLoungeFixture() {
+        when(groupRepository.findByIdForUpdate(any())).thenAnswer(invocation -> groupRepository.findFirstByIsOfficialLoungeTrue());
+    }
+
     @Test
     void getSummary_returnsExpectedOfficialLoungePayload() {
         UUID loungeId = UUID.randomUUID();

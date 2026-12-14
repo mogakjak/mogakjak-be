@@ -1,6 +1,8 @@
 package com.mogakjak.mogakjak.global.config;
 
 import com.mogakjak.mogakjak.global.auth.security.filter.AgreementGateFilter;
+import com.mogakjak.mogakjak.domain.chat.security.GroupChatHttpFilter;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import com.mogakjak.mogakjak.global.auth.security.filter.JwtAuthenticationFilter;
 import com.mogakjak.mogakjak.global.auth.security.filter.RedirectUriCookieFilter;
 import com.mogakjak.mogakjak.global.auth.security.handler.OAuth2AuthenticationFailureHandler;
@@ -32,6 +34,14 @@ public class SecurityConfig {
     private final OAuth2AuthenticationFailureHandler oAuth2AuthenticationFailureHandler;
     private final RedirectUriCookieFilter redirectUriCookieFilter;
     private final AgreementGateFilter agreementGateFilter;
+    private final GroupChatHttpFilter groupChatHttpFilter;
+
+    @Bean
+    public FilterRegistrationBean<GroupChatHttpFilter> chatFilterRegistration(GroupChatHttpFilter filter) {
+        var registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -70,6 +80,7 @@ public class SecurityConfig {
                 )
                 .addFilterBefore(redirectUriCookieFilter, OAuth2AuthorizationRequestRedirectFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(groupChatHttpFilter, JwtAuthenticationFilter.class)
                 .addFilterAfter(agreementGateFilter, JwtAuthenticationFilter.class);
 
         return http.build();
