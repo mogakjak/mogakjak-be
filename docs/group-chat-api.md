@@ -48,7 +48,7 @@ profileUrl/groupRole/cursor의 null은 전역 JSON null 생략 설정과 관계�
 인증 401, 접근 403, 그룹 없음 404, 잘못된 요청/커서 400, 요청 ID 충돌 409를 구분한다. 지원하지 않는 메서드/콘텐츠 형식은 405/415를 유지한다.
 일시 DB 장애는 503, 예상 밖 오류는 500. 성공의 message 문구로 분기하지 않는다.
 
-이 작업에서는 Redis 이벤트를 발행하지 않는다. #116에서 생성 결과 created=true에 대한 커밋 후 발행을 연결한다.
+#116에서 created=true인 최초 저장에 대해 동일 트랜잭션 outbox 등록과 커밋 후 Redis 발행을 연결했다. 자세한 장애·재시도 동작은 [실시간 전달](group-chat-realtime.md) 참고.
 GET /state 및 PUT /read-state는 #118에서 추가하며 현재 OpenAPI에는 planned-in-118로 표시한다.
 숫자 배지·읽음 인원·마크다운 렌더링·사용자 삭제/수정은 제공하지 않는다.
 

@@ -87,6 +87,11 @@ class ChatSocketGuardTest {
         headers.setSessionId("s1"); headers.setSubscriptionId("expired-chat"); headers.setDestination(path);
         assertThrows(MessageDeliveryException.class, () -> newInbound.preSend(packet(headers), mock(MessageChannel.class)));
     }
+    @Test void rejectsClientSelectorThatCouldSuppressReadinessOrMessages() {
+        var h = StompHeaderAccessor.create(StompCommand.SUBSCRIBE); h.setSessionId("s1"); h.setSubscriptionId("selector"); h.setDestination(path);
+        h.setNativeHeader("selector", "false");
+        assertThrows(MessageDeliveryException.class, () -> inbound.preSend(packet(h), mock(MessageChannel.class)));
+    }
     private void subscribe(String id, String destination) {
         var h = StompHeaderAccessor.create(StompCommand.SUBSCRIBE); h.setSessionId("s1"); h.setSubscriptionId(id); h.setDestination(destination);
         inbound.preSend(packet(h), mock(MessageChannel.class));

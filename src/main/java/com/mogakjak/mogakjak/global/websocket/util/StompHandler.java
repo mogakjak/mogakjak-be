@@ -46,6 +46,7 @@ public class StompHandler implements ChannelInterceptor {
             // Deny server-only MESSAGE/CONNECTED/etc too, not just ordinary client SEND.
             if (command != StompCommand.SUBSCRIBE) throw ChatAccessException.forbidden();
             if (command == StompCommand.SUBSCRIBE) {
+                if (accessor.getFirstNativeHeader("selector") != null) throw ChatAccessException.invalidRequest();
                 var destination = ChatDestination.parse(accessor.getDestination());
                 if (destination.chat()) principal.requireUnexpired(clock);
                 destination.authorize(principal, access);

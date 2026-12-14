@@ -14,7 +14,10 @@ import java.util.UUID;
 @Table(name = "group_chat_message", uniqueConstraints = {
         @UniqueConstraint(name = "uk_group_chat_sequence", columnNames = {"group_id", "sequence_number"}),
         @UniqueConstraint(name = "uk_group_chat_request", columnNames = {"group_id", "sender_id", "client_message_id"})
-}, indexes = @Index(name = "idx_group_chat_sender_sequence", columnList = "group_id,sender_id,sequence_number"))
+}, indexes = {
+        @Index(name = "idx_group_chat_sender_sequence", columnList = "group_id,sender_id,sequence_number"),
+        @Index(name = "idx_group_chat_sender_group", columnList = "sender_id,group_id")
+})
 public class GroupChatMessage extends BaseSchema {
     // Scalar IDs deliberately survive membership removal and physical group deletion.
     @Column(nullable = false, updatable = false, columnDefinition = "BINARY(16)")

@@ -63,6 +63,7 @@ import com.mogakjak.mogakjak.domain.invitation.entity.InvitationStatus;
 
 @ExtendWith(MockitoExtension.class)
 class GroupServiceImplTest {
+    @Mock private org.springframework.context.ApplicationEventPublisher chatEvents;
 
     @Mock
     private com.mogakjak.mogakjak.domain.chat.service.GroupChatStorageService groupChatStorage;
@@ -111,6 +112,23 @@ class GroupServiceImplTest {
 
     @InjectMocks
     private GroupServiceImpl groupService;
+
+    @Test
+    void hostDepartureAnnouncesBothRoleChangesAndRevokesDepartingMember() {
+        UUID groupId = UUID.randomUUID(), userId = UUID.randomUUID(), nextId = UUID.randomUUID();
+        User oldHost = User.create("old@example.com", "old"), next = User.create("next@example.com", "next");
+        ReflectionTestUtils.setField(oldHost, "id", userId); ReflectionTestUtils.setField(next, "id", nextId);
+        Group group = Group.builder().name("chat").build(); ReflectionTestUtils.setField(group, "id", groupId);
+        var oldMembership = UserGroup.create(oldHost, group, GroupRole.HOST);
+        var successor = UserGroup.create(next, group, GroupRole.MEMBER);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(oldHost));
+        when(groupRepository.findByIdForUpdate(groupId)).thenReturn(Optional.of(group));
+        when(userGroupRepository.findForChatMutation(oldHost, group)).thenReturn(Optional.of(oldMembership));
+        when(userGroupRepository.findTopByGroupAndUserNotOrderByCreatedAtAsc(group, oldHost)).thenReturn(Optional.of(successor));
+        groupService.leaveGroup(groupId, userId);
+        assertEquals(GroupRole.HOST, successor.getRole()); verify(userGroupRepository).delete(oldMembership);
+        verify(chatEvents).publishEvent(new com.mogakjak.mogakjak.domain.chat.realtime.ChatLifecycleEvents.MembershipEnded(groupId, userId, List.of(userId, nextId)));
+    }
 
     @Test
     void officialLoungeDetailAndMyGroupKeepNpcSeparateFromActualMembers() {

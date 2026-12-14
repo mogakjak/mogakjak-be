@@ -12,6 +12,8 @@ import com.mogakjak.mogakjak.global.exception.CustomException;
 import com.mogakjak.mogakjak.global.exception.status.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
+import com.mogakjak.mogakjak.domain.chat.realtime.ChatLifecycleEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
@@ -26,6 +28,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final UserProviderRepository userProviderRepository;
+    private final ApplicationEventPublisher chatEvents;
 
     @Transactional
     public User createUser(String email, String name) {
@@ -91,6 +94,7 @@ public class UserService {
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
 
         user.softDelete();
+        chatEvents.publishEvent(new ChatLifecycleEvents.AccountDeleted(userId));
     }
 
     @Transactional

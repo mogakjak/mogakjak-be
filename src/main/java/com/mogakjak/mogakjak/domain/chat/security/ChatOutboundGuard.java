@@ -6,6 +6,7 @@ import org.springframework.messaging.simp.*;
 import org.springframework.messaging.support.ExecutorChannelInterceptor;
 import org.springframework.stereotype.Component;
 import java.time.Clock;
+import com.mogakjak.mogakjak.domain.chat.realtime.GroupChatRedisSubscriber;
 
 @Component
 @RequiredArgsConstructor
@@ -27,6 +28,8 @@ public class ChatOutboundGuard implements ExecutorChannelInterceptor {
         if (destination == null || !destination.path().equals(SimpMessageHeaderAccessor.getDestination(headers))) return false;
         try {
             var principal = sessions.principal(sessionId);
+            if (Boolean.TRUE.equals(headers.get(GroupChatRedisSubscriber.REVOCATION_CONTROL)) && destination.chat()
+                    && principal.userId().equals(destination.userId())) return true;
             if (destination.chat()) principal.requireUnexpired(clock);
             destination.authorize(principal, access);
             return true;

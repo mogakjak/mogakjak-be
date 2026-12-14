@@ -3,7 +3,7 @@
   "info": {
     "title": "모각작 그룹 채팅 3.05 API 계약",
     "version": "3.05-contract.2",
-    "description": "#115에서 전송·내역·발신자 조회를 구현했다. 확인 상태 API는 #118, 실시간 이벤트는 #116에서 연결한다. 정책/이벤트/동기화의 규범적 설명은 docs/group-chat-contract.md 참조."
+    "description": "#115에서 전송·내역·발신자 조회, #116에서 실시간 메시지·발신자 갱신·접근 종료·READY를 구현했다. 확인 상태 API/이벤트는 #118, 복구 연동은 #117에서 진행한다. 정책/이벤트/동기화는 docs/group-chat-contract.md, 전송/재시도는 docs/group-chat-realtime.md 참조."
   },
   "servers": [
     {
@@ -1346,7 +1346,14 @@
         "type": "CHAT_SUBSCRIPTION_READY",
         "subscriptionId": "chat-group-1"
       }
-    ]
+    ],
+    "implementation": {
+      "CHAT_MESSAGE_CREATED": "implemented-in-116",
+      "CHAT_SENDERS_INVALIDATED": "implemented-in-116",
+      "CHAT_ACCESS_REVOKED": "implemented-in-116",
+      "CHAT_SUBSCRIPTION_READY": "implemented-in-116",
+      "CHAT_READ_STATE_UPDATED": "planned-in-118"
+    }
   },
   "externalDocs": {
     "url": "https://github.com/mogakjak/mogakjak-be/issues/112",

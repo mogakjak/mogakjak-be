@@ -34,6 +34,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
+import com.mogakjak.mogakjak.domain.chat.realtime.ChatLifecycleEvents;
 import com.mogakjak.mogakjak.domain.chat.service.GroupChatStorageService;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -68,6 +70,7 @@ public class GroupServiceImpl implements GroupService {
     private final ImageCharacterRepository imageCharacterRepository;
     private final GroupTimerService groupTimerService;
     private final GroupChatStorageService groupChatStorage;
+    private final ApplicationEventPublisher chatEvents;
 
     @Override
     @Transactional(readOnly = true)
@@ -258,15 +261,19 @@ public class GroupServiceImpl implements GroupService {
                             nextHostUserGroup -> {
                                 nextHostUserGroup.designateAsNewHost();
                                 userGroupRepository.delete(currentUserGroup);
+                                chatEvents.publishEvent(new ChatLifecycleEvents.MembershipEnded(groupId, userId,
+                                        List.of(userId, nextHostUserGroup.getUser().getId())));
                                 groupMemberStatusService.broadcastAllMemberStatuses(groupId);
                             },
                             () -> {
                                 userGroupRepository.delete(currentUserGroup);
                                 groupRepository.delete(group);
+                                chatEvents.publishEvent(new ChatLifecycleEvents.GroupDeleted(groupId, List.of(userId)));
                             }
                     );
         } else {
             userGroupRepository.delete(currentUserGroup);
+            chatEvents.publishEvent(new ChatLifecycleEvents.MembershipEnded(groupId, userId, List.of(userId)));
             groupMemberStatusService.broadcastAllMemberStatuses(groupId);
         }
     }
@@ -310,8 +317,10 @@ public class GroupServiceImpl implements GroupService {
             throw new CustomException(ErrorCode.FORBIDDEN);
         }
 
+        var recipients = userGroupRepository.findChatUserIdsByGroupId(groupId);
         userGroupRepository.delete(userGroup);
         groupRepository.delete(group);
+        chatEvents.publishEvent(new ChatLifecycleEvents.GroupDeleted(groupId, recipients));
     }
 
     @Override

@@ -54,6 +54,7 @@ import static org.mockito.Mockito.mock;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class OfficialLoungeServiceTest {
+    @Mock private org.springframework.context.ApplicationEventPublisher chatEvents;
 
     @Mock
     private GroupRepository groupRepository;

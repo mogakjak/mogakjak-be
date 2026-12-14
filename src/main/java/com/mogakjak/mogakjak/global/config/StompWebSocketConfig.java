@@ -2,6 +2,7 @@ package com.mogakjak.mogakjak.global.config;
 
 import com.mogakjak.mogakjak.global.websocket.util.StompHandler;
 import com.mogakjak.mogakjak.domain.chat.security.ChatOutboundGuard;
+import com.mogakjak.mogakjak.domain.chat.realtime.ChatSubscriptionReady;
 import com.mogakjak.mogakjak.global.websocket.util.WebSocketHandshakeInterceptor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
@@ -20,6 +21,7 @@ public class StompWebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final StompHandler stompHandler;
     private final WebSocketHandshakeInterceptor handshakeInterceptor;
     private final ChatOutboundGuard outboundGuard;
+    private final ChatSubscriptionReady subscriptionReady;
 
     @Value("${frontend.base-url:https://mogakjak.site}")
     private String frontendBaseUrl;
@@ -27,14 +29,16 @@ public class StompWebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Value("#{'${app.oauth2.authorized-redirect-uris}'.split(',')}")
     private List<String> authorizedRedirectUris;
 
-    public StompWebSocketConfig(StompHandler stompHandler, WebSocketHandshakeInterceptor handshakeInterceptor, ChatOutboundGuard outboundGuard) {
+    public StompWebSocketConfig(StompHandler stompHandler, WebSocketHandshakeInterceptor handshakeInterceptor, ChatOutboundGuard outboundGuard, ChatSubscriptionReady subscriptionReady) {
         this.stompHandler = stompHandler;
         this.handshakeInterceptor = handshakeInterceptor;
         this.outboundGuard = outboundGuard;
+        this.subscriptionReady = subscriptionReady;
     }
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
+        registry.setPreserveReceiveOrder(true);
         // 허용할 Origin 목록 구성
         List<String> allowedOrigins = new ArrayList<>();
         allowedOrigins.add("http://localhost:3000");
@@ -77,6 +81,7 @@ public class StompWebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
 //        /topic/1형태로 메시지를 수신(subscribe)해야 함을 설정
         registry.enableSimpleBroker("/topic");
+        registry.setPreservePublishOrder(true);
 
     }
 
@@ -84,7 +89,7 @@ public class StompWebSocketConfig implements WebSocketMessageBrokerConfigurer {
 //    웹소켓요청(connect, subscribe, disconnect)등의 요청시에는 http header등 http메시지를 넣어올수 있고, 이를 interceptor를 통해 가로채 토큰등을 검증할수 있음.
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
-        registration.interceptors(stompHandler);
+        registration.interceptors(stompHandler, subscriptionReady);
     }
 
     @Override
