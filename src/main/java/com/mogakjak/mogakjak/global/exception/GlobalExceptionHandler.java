@@ -1,6 +1,7 @@
 package com.mogakjak.mogakjak.global.exception;
 
 import com.mogakjak.mogakjak.global.common.ApiResponse;
+import com.mogakjak.mogakjak.domain.chat.security.ChatAccessException;
 import com.mogakjak.mogakjak.global.exception.status.ErrorCode;
 import com.mogakjak.mogakjak.global.exception.status.StatusCode;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -17,6 +18,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 @Hidden
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(ChatAccessException.class)
+    public ResponseEntity<ChatAccessException.ErrorBody> handleChatAccess(ChatAccessException e) {
+        return ResponseEntity.status(e.getStatus()).contentType(MediaType.APPLICATION_JSON).body(e.toBody());
+    }
 
     @ExceptionHandler(CustomException.class)
     public ResponseEntity<ApiResponse<Void>> handleCustomException(CustomException e) {

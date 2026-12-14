@@ -34,6 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import com.mogakjak.mogakjak.domain.chat.service.GroupChatStorageService;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -66,6 +67,7 @@ public class GroupServiceImpl implements GroupService {
     private final UserCharacterRepository userCharacterRepository;
     private final ImageCharacterRepository imageCharacterRepository;
     private final GroupTimerService groupTimerService;
+    private final GroupChatStorageService groupChatStorage;
 
     @Override
     @Transactional(readOnly = true)
@@ -115,6 +117,7 @@ public class GroupServiceImpl implements GroupService {
         groupRepository.save(group);
 
         // 그룹 생성자를 HOST로 지정
+        groupChatStorage.resetReadStateOnJoin(group.getId(), userId);
         UserGroup userGroup = UserGroup.create(user, group, GroupRole.HOST);
         userGroupRepository.save(userGroup);
 
@@ -246,8 +249,8 @@ public class GroupServiceImpl implements GroupService {
     @Transactional
     public void leaveGroup(UUID groupId, UUID userId) {
         User user = findUserById(userId);
-        Group group = findGroupById(groupId);
-        UserGroup currentUserGroup = findUserGroup(user, group);
+        Group group = findLockedGroup(groupId);
+        UserGroup currentUserGroup = findLockedUserGroup(user, group);
 
         if (currentUserGroup.getRole() == GroupRole.HOST) {
             userGroupRepository.findTopByGroupAndUserNotOrderByCreatedAtAsc(group, user)
@@ -300,8 +303,8 @@ public class GroupServiceImpl implements GroupService {
     @Transactional
     public void deleteGroupByHost(UUID groupId, UUID userId) {
         User user = findUserById(userId);
-        Group group = findGroupById(groupId);
-        UserGroup userGroup = findUserGroup(user, group);
+        Group group = findLockedGroup(groupId);
+        UserGroup userGroup = findLockedUserGroup(user, group);
 
         if (userGroup.getRole() != GroupRole.HOST) {
             throw new CustomException(ErrorCode.FORBIDDEN);
@@ -335,8 +338,8 @@ public class GroupServiceImpl implements GroupService {
     public void ejectMemberFromGroup(UUID groupId, UUID targetUserId, UUID userId) {
         // 권한 확인 - 방장만 강퇴하도록 제한
         User user = findUserById(userId);
-        Group group = findGroupById(groupId);
-        UserGroup userGroup = findUserGroup(user, group);
+        Group group = findLockedGroup(groupId);
+        UserGroup userGroup = findLockedUserGroup(user, group);
 
         if (userGroup.getRole() != GroupRole.HOST) throw new CustomException(ErrorCode.FORBIDDEN);;
 
@@ -541,7 +544,9 @@ public class GroupServiceImpl implements GroupService {
         if (Boolean.TRUE.equals(invitation.getGroup().getIsOfficialLounge())) {
             officialLoungeService.enter(user.getId());
         } else {
-            if (userGroupRepository.findByUserAndGroup(user, invitation.getGroup()).isEmpty()) {
+            Group invitedGroup = findLockedGroup(invitation.getGroup().getId());
+            if (userGroupRepository.findForChatMutation(user, invitedGroup).isEmpty()) {
+                groupChatStorage.resetReadStateOnJoin(invitedGroup.getId(), userId);
                 UserGroup userGroup = UserGroup.create(user, invitation.getGroup(), GroupRole.MEMBER);
                 userGroupRepository.save(userGroup);
 
@@ -653,13 +658,14 @@ public class GroupServiceImpl implements GroupService {
     @Override
     public void joinGroupViaLink(UUID groupId, UUID userId) {
         User user = findUserById(userId);
-        Group group = findGroupById(groupId);
+        Group group = findLockedGroup(groupId);
 
-        if (userGroupRepository.findByUserAndGroup(user, group).isPresent()) {
+        if (userGroupRepository.findForChatMutation(user, group).isPresent()) {
             throw new CustomException(ErrorCode.ALREADY_GROUP_MEMBER);
         }
 
         // 바로 멤버로 추가 (초대 수락 과정 없이 가입)
+        groupChatStorage.resetReadStateOnJoin(groupId, userId);
         UserGroup userGroup = UserGroup.create(user, group, GroupRole.MEMBER);
         userGroupRepository.save(userGroup);
     }
@@ -838,6 +844,14 @@ public class GroupServiceImpl implements GroupService {
     private UserGroup findUserGroup(User user, Group group) {
         return userGroupRepository.findByUserAndGroup(user, group)
                 .orElseThrow(() -> new CustomException(ErrorCode.NOT_GROUP_MEMBER));
+    }
+
+    private Group findLockedGroup(UUID groupId) {
+        return groupRepository.findByIdForUpdate(groupId).orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
+    }
+
+    private UserGroup findLockedUserGroup(User user, Group group) {
+        return userGroupRepository.findForChatMutation(user, group).orElseThrow(() -> new CustomException(ErrorCode.NOT_GROUP_MEMBER));
     }
 
     private GroupDetailResponse buildGroupDetailResponse(

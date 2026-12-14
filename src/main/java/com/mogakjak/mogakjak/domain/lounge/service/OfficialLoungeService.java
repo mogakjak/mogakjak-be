@@ -96,6 +96,7 @@ public class OfficialLoungeService {
     public OfficialLoungeSummaryResponse enter(UUID userId) {
         findUserById(userId);
         Group lounge = getOfficialLounge();
+        groupRepository.findByIdForUpdate(lounge.getId()).orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
         boolean alreadyEntered = isEntered(userId);
 
         if (!alreadyEntered && !officialLoungePresenceService.enter(userId, lounge.getMaxMemberCount())) {
@@ -115,6 +116,7 @@ public class OfficialLoungeService {
     public OfficialLoungeSummaryResponse leave(UUID userId) {
         findUserById(userId);
         Group lounge = getOfficialLounge();
+        groupRepository.findByIdForUpdate(lounge.getId()).orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
         officialLoungePresenceService.leave(userId);
         publishPresenceUpdate(lounge.getId(), userId, "LEAVE");
         log.info("공식 라운지 퇴실 완료 - userId={}, loungeId={}", userId, lounge.getId());

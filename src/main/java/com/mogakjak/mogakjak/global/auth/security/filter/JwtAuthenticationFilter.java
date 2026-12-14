@@ -1,6 +1,7 @@
 package com.mogakjak.mogakjak.global.auth.security.filter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mogakjak.mogakjak.domain.chat.security.ChatHttpPaths;
 import com.mogakjak.mogakjak.global.auth.security.util.JwtUtil;
 import com.mogakjak.mogakjak.global.common.ApiResponse;
 import com.mogakjak.mogakjak.global.exception.CustomException;
@@ -34,7 +35,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) throws ServletException {
         String path = request.getRequestURI();
-        return path.startsWith("/auth/refresh");
+        return path.startsWith("/auth/refresh") || ChatHttpPaths.isChatApi(request);
     }
 
     @Override

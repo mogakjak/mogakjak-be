@@ -1,6 +1,7 @@
 package com.mogakjak.mogakjak.global.config;
 
 import com.mogakjak.mogakjak.global.websocket.util.StompHandler;
+import com.mogakjak.mogakjak.domain.chat.security.ChatOutboundGuard;
 import com.mogakjak.mogakjak.global.websocket.util.WebSocketHandshakeInterceptor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
@@ -18,6 +19,7 @@ import java.util.List;
 public class StompWebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final StompHandler stompHandler;
     private final WebSocketHandshakeInterceptor handshakeInterceptor;
+    private final ChatOutboundGuard outboundGuard;
 
     @Value("${frontend.base-url:https://mogakjak.site}")
     private String frontendBaseUrl;
@@ -25,9 +27,10 @@ public class StompWebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Value("#{'${app.oauth2.authorized-redirect-uris}'.split(',')}")
     private List<String> authorizedRedirectUris;
 
-    public StompWebSocketConfig(StompHandler stompHandler, WebSocketHandshakeInterceptor handshakeInterceptor) {
+    public StompWebSocketConfig(StompHandler stompHandler, WebSocketHandshakeInterceptor handshakeInterceptor, ChatOutboundGuard outboundGuard) {
         this.stompHandler = stompHandler;
         this.handshakeInterceptor = handshakeInterceptor;
+        this.outboundGuard = outboundGuard;
     }
 
     @Override
@@ -82,6 +85,11 @@ public class StompWebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         registration.interceptors(stompHandler);
+    }
+
+    @Override
+    public void configureClientOutboundChannel(ChannelRegistration registration) {
+        registration.interceptors(outboundGuard);
     }
 
 }

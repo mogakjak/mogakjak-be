@@ -9,6 +9,8 @@ import com.mogakjak.mogakjak.domain.user.repository.projection.SharedGroupNamePr
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -23,6 +25,10 @@ public interface UserGroupRepository extends JpaRepository<UserGroup, UUID> {
 
     // 특정 유저와 그룹으로 UserGroup 엔티티 조회 (객체 파라미터)
     Optional<UserGroup> findByUserAndGroup(User user, Group group);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select ug from UserGroup ug where ug.user = :user and ug.group = :group")
+    Optional<UserGroup> findForChatMutation(@Param("user") User user, @Param("group") Group group);
 
     // 특정 유저 ID와 그룹 ID로 UserGroup 엔티티 조회 (ID 파라미터)
     Optional<UserGroup> findByUser_IdAndGroup_Id(UUID userId, UUID groupId);

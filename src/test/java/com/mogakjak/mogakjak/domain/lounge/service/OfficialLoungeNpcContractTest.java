@@ -54,6 +54,7 @@ class OfficialLoungeNpcContractTest {
         Group group = Group.builder().name("공식 라운지").build();
         group.markAsOfficialLounge(10);
         when(groups.findFirstByIsOfficialLoungeTrue()).thenReturn(Optional.of(group));
+        org.mockito.Mockito.lenient().when(groups.findByIdForUpdate(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(group));
     }
 
     @Test
