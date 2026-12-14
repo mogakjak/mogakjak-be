@@ -29,6 +29,7 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class MyPageServiceImplTest {
+    @Mock private org.springframework.context.ApplicationEventPublisher chatEvents;
 
     @Mock private UserRepository userRepository;
     @Mock private UserProfileRepository userProfileRepository;
@@ -41,6 +42,20 @@ class MyPageServiceImplTest {
 
     @InjectMocks
     private MyPageServiceImpl service;
+
+    @Test
+    void profileDisplayChangesInvalidateChatButEmailOnlyDoesNot() {
+        UUID id = UUID.randomUUID(); var user = User.create("old@example.com", "old");
+        ReflectionTestUtils.setField(user, "id", id); when(userRepository.findById(id)).thenReturn(Optional.of(user));
+        var email = new com.mogakjak.mogakjak.domain.user.controller.dto.UpdateProfileRequest();
+        ReflectionTestUtils.setField(email, "email", "new@example.com"); service.updateProfile(id, email);
+        org.mockito.Mockito.verifyNoInteractions(chatEvents);
+        var display = new com.mogakjak.mogakjak.domain.user.controller.dto.UpdateProfileRequest();
+        ReflectionTestUtils.setField(display, "nickname", "new"); ReflectionTestUtils.setField(display, "imageUrl", "https://example.com/new.png");
+        service.updateProfile(id, display);
+        org.mockito.Mockito.verify(chatEvents).publishEvent(new com.mogakjak.mogakjak.domain.chat.realtime.ChatLifecycleEvents.ProfileChanged(id));
+        assertEquals("new", user.getName()); assertEquals("https://example.com/new.png", user.getImageUrl());
+    }
 
     @Test
     void characterBasketAndTotalStudyTime_useSameLifetimeFocusTime() {

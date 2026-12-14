@@ -30,13 +30,26 @@ public class ChatSocketSessions {
     }
     public void unsubscribe(String sessionId, String subscriptionId) {
         var session = sessionId == null ? null : sessions.get(sessionId);
-        if (session != null && subscriptionId != null) session.subscriptions.remove(subscriptionId);
+        if (session != null && subscriptionId != null) { session.subscriptions.remove(subscriptionId); session.ready.remove(subscriptionId); }
+    }
+    public boolean markReady(String sessionId, String subscriptionId, String path) {
+        var session = sessionId == null ? null : sessions.get(sessionId);
+        var destination = destination(sessionId, subscriptionId);
+        return session != null && destination != null && destination.chat() && destination.path().equals(path) && session.ready.add(subscriptionId);
+    }
+    public void revokeGroup(java.util.UUID userId, java.util.UUID groupId) {
+        sessions.forEach((id, session) -> {
+            if (session.principal.userId().equals(userId)) session.subscriptions.forEach((sub, destination) -> {
+                if (destination.chat() && groupId.equals(destination.groupId())) unsubscribe(id, sub);
+            });
+        });
     }
     public void disconnect(String sessionId) { if (sessionId != null) sessions.remove(sessionId); }
     @EventListener public void disconnected(SessionDisconnectEvent event) { disconnect(event.getSessionId()); }
     private static class Session {
         final ChatSocketPrincipal principal;
         final Map<String, ChatDestination> subscriptions = new ConcurrentHashMap<>();
+        final java.util.Set<String> ready = ConcurrentHashMap.newKeySet();
         Session(ChatSocketPrincipal principal) { this.principal = principal; }
     }
 }

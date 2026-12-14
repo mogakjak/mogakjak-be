@@ -2,6 +2,7 @@ package com.mogakjak.mogakjak.domain.chat.service;
 
 import com.mogakjak.mogakjak.domain.chat.controller.dto.GroupChatResponses.*;
 import com.mogakjak.mogakjak.domain.chat.security.*;
+import com.mogakjak.mogakjak.domain.chat.realtime.ChatOutboxWriter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,10 +16,12 @@ import java.util.stream.Collectors;
 @Transactional
 public class GroupChatMessageService {
     private final AuthorizedGroupChatService authorized;
+    private final ChatOutboxWriter outbox;
 
     public SendResult send(Principal actor, UUID groupId, UUID clientId, String content) {
         var stored = authorized.append(actor, groupId, clientId, content);
         var sender = authorized.senders(actor, groupId, List.of(stored.message().getSenderId())).getFirst();
+        if (stored.created()) outbox.messageCreated(groupId, stored.message().getId());
         return new SendResult(Message.from(stored.message(), Sender.from(sender)), stored.created());
     }
     public Page history(Principal actor, UUID groupId, Long before, Long after, Long snapshot, int limit) {

@@ -2,6 +2,8 @@ package com.mogakjak.mogakjak.global.config;
 
 import com.mogakjak.mogakjak.global.property.RedisProperty;
 import com.mogakjak.mogakjak.global.websocket.service.RedisPubSubService;
+import com.mogakjak.mogakjak.domain.chat.realtime.ChatEvents;
+import com.mogakjak.mogakjak.domain.chat.realtime.GroupChatRedisSubscriber;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -82,7 +84,8 @@ public class RedisConfig {
     @Bean
     public RedisMessageListenerContainer redisMessageListenerContainer(
             @Qualifier("chatPubSub") RedisConnectionFactory redisConnectionFactory,
-            MessageListenerAdapter messageListenerAdapter
+            MessageListenerAdapter messageListenerAdapter,
+            GroupChatRedisSubscriber chatSubscriber
     ){
         RedisMessageListenerContainer container = new RedisMessageListenerContainer();
         container.setConnectionFactory(redisConnectionFactory);
@@ -97,6 +100,7 @@ public class RedisConfig {
                container.addMessageListener(messageListenerAdapter, new PatternTopic("invitation-response"));
                container.addMessageListener(messageListenerAdapter, new PatternTopic("group-timer-event"));
                container.addMessageListener(messageListenerAdapter, new PatternTopic("user-active-status"));
+        for (var channel : ChatEvents.Channel.values()) container.addMessageListener(chatSubscriber, new PatternTopic(channel.redisName()));
         return container;
     }
 

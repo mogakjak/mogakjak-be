@@ -9,8 +9,14 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Isolation;
 
 public interface GroupChatMessageRepository extends JpaRepository<GroupChatMessage, UUID> {
+    @Query("select distinct m.groupId from GroupChatMessage m where m.senderId = :senderId")
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED, readOnly = true)
+    List<UUID> findGroupIdsBySenderId(@Param("senderId") UUID senderId);
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("select m from GroupChatMessage m where m.groupId = :groupId and m.senderId = :senderId and m.clientMessageId = :clientId")
     Optional<GroupChatMessage> findRequestForUpdate(@Param("groupId") UUID groupId,

@@ -38,6 +38,8 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
+import com.mogakjak.mogakjak.domain.chat.realtime.ChatLifecycleEvents;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -77,6 +79,7 @@ public class OfficialLoungeService {
     private final RedisPubSubService redisPubSubService;
     private final UserGroupRepository userGroupRepository;
     private final LoungeNpcViewService npcViewService;
+    private final ApplicationEventPublisher chatEvents;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     {
@@ -118,6 +121,7 @@ public class OfficialLoungeService {
         Group lounge = getOfficialLounge();
         groupRepository.findByIdForUpdate(lounge.getId()).orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
         officialLoungePresenceService.leave(userId);
+        chatEvents.publishEvent(new ChatLifecycleEvents.LoungeLeft(lounge.getId(), userId));
         publishPresenceUpdate(lounge.getId(), userId, "LEAVE");
         log.info("공식 라운지 퇴실 완료 - userId={}, loungeId={}", userId, lounge.getId());
         return getSummary(userId);

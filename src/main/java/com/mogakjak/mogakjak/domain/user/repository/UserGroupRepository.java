@@ -11,12 +11,22 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import jakarta.persistence.LockModeType;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.*;
 
 public interface UserGroupRepository extends JpaRepository<UserGroup, UUID> {
+    @Query("select distinct ug.group.id from UserGroup ug where ug.user.id = :userId")
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED, readOnly = true)
+    List<UUID> findGroupIdsForChatUser(@Param("userId") UUID userId);
+
+    @Query("select ug.user.id from UserGroup ug where ug.group.id = :groupId")
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED, readOnly = true)
+    List<UUID> findChatUserIdsByGroupId(@Param("groupId") UUID groupId);
 
     // 내 그룹 목록 조회 (가입한 그룹 목록 + 그룹 정보 Fetch Join)
     @Query("SELECT ug FROM UserGroup ug JOIN FETCH ug.group " +
@@ -129,6 +139,7 @@ public interface UserGroupRepository extends JpaRepository<UserGroup, UUID> {
             "ORDER BY ug1.group.createdAt DESC")
     List<Group> findCommonGroups(@Param("userId1") UUID userId1, @Param("userId2") UUID userId2);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<UserGroup> findTopByGroupAndUserNotOrderByCreatedAtAsc(Group group, User user);
 
     // 라운지에 있는 멤버들 중에서, 나와 같은 그룹에 속한 메이트들의 ID를 조회

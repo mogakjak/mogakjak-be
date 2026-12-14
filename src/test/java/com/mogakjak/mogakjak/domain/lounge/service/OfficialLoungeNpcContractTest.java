@@ -31,6 +31,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class OfficialLoungeNpcContractTest {
+    @Mock private org.springframework.context.ApplicationEventPublisher chatEvents;
     @Mock GroupRepository groups;
     @Mock UserRepository users;
     @Mock UserCharacterRepository characters;

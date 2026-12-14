@@ -40,7 +40,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 @DataJpaTest(showSql = false)
 @Import({GroupChatController.class, GroupChatMessageService.class, AuthorizedGroupChatService.class,
-        GroupChatAccessPolicy.class, GroupChatStorageService.class, TimeConfig.class})
+        GroupChatAccessPolicy.class, GroupChatStorageService.class, TimeConfig.class,
+        com.mogakjak.mogakjak.domain.chat.realtime.ChatOutboxWriter.class})
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @TestPropertySource(properties = {"spring.datasource.url=${ISSUE115_MYSQL_URL}", "spring.datasource.username=root",

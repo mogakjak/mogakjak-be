@@ -19,6 +19,8 @@ import com.mogakjak.mogakjak.domain.user.repository.UserProfileRepository;
 import com.mogakjak.mogakjak.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
+import com.mogakjak.mogakjak.domain.chat.realtime.ChatLifecycleEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -40,6 +42,7 @@ public class MyPageServiceImpl implements MyPageService {
     private final ImageCharacterRepository imageCharacterRepository;
     private final UserCharacterRepository userCharacterRepository;
     private final QuoteRepository quoteRepository;
+    private final ApplicationEventPublisher chatEvents;
 
     private static final int DEFAULT_CHARACTER_LEVEL = 1;
 
@@ -138,7 +141,9 @@ public class MyPageServiceImpl implements MyPageService {
         // 프로필 이미지 변경 (null이 아닌 경우 업데이트)
         String newImageUrl = request.getImageUrl() != null ? request.getImageUrl() : user.getImageUrl();
 
+        boolean displayChanged = !java.util.Objects.equals(user.getName(), newName) || !java.util.Objects.equals(user.getImageUrl(), newImageUrl);
         user.updateInfo(newName, newEmail, newImageUrl);
+        if (displayChanged) chatEvents.publishEvent(new ChatLifecycleEvents.ProfileChanged(userId));
     }
 
     @Override
@@ -155,6 +160,7 @@ public class MyPageServiceImpl implements MyPageService {
 
         UserProfile userProfile = findOrCreateUserProfile(user);
         userProfile.updateMainCharacter(imageCharacter);
+        chatEvents.publishEvent(new ChatLifecycleEvents.ProfileChanged(userId));
     }
 
     // 채소 도감 조회
