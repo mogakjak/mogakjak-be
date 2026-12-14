@@ -2,6 +2,8 @@ package com.mogakjak.mogakjak.global.exception;
 
 import com.mogakjak.mogakjak.global.common.ApiResponse;
 import com.mogakjak.mogakjak.domain.chat.security.ChatAccessException;
+import com.mogakjak.mogakjak.domain.chat.security.ChatHttpPaths;
+import jakarta.servlet.http.HttpServletRequest;
 import com.mogakjak.mogakjak.global.exception.status.ErrorCode;
 import com.mogakjak.mogakjak.global.exception.status.StatusCode;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -43,7 +45,21 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Void>> handleException(Exception e) {
+    public ResponseEntity<?> handleException(Exception e, HttpServletRequest request) {
+        if (ChatHttpPaths.isChatApi(request)) {
+            if (e instanceof org.springframework.web.ErrorResponse frameworkError) {
+                int status = frameworkError.getStatusCode().value();
+                return ResponseEntity.status(status).headers(frameworkError.getHeaders()).contentType(MediaType.APPLICATION_JSON)
+                        .body(new ChatAccessException.ErrorBody(status, "지원하지 않는 채팅 요청입니다.", null, "CHAT_INVALID_REQUEST"));
+            }
+            if (e instanceof org.springframework.dao.TransientDataAccessException
+                    || e instanceof org.springframework.dao.DataAccessResourceFailureException) {
+                return handleChatAccess(ChatAccessException.unavailable());
+            }
+            log.error("Unexpected chat exception: {}", e.getClass().getSimpleName(), e);
+            return ResponseEntity.status(500).contentType(MediaType.APPLICATION_JSON)
+                    .body(new ChatAccessException.ErrorBody(500, "채팅 요청을 처리할 수 없습니다.", null, "CHAT_INTERNAL_ERROR"));
+        }
         log.error("Unexpected exception occurred", e);
         ApiResponse<Void> errorResponse = ApiResponse.error(ErrorCode.INTERNAL_SERVER_ERROR);
         HttpHeaders headers = new HttpHeaders();
