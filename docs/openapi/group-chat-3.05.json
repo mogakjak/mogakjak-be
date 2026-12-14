@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "모각작 그룹 채팅 3.05 구현 전 계약 (#112)",
-    "version": "3.05-contract.1",
-    "description": "서버 구현은 #113~#119에서 진행한다. 아직 운영 가능한 API가 아니다. 정책/이벤트/동기화의 규범적 설명은 docs/group-chat-contract.md 참조."
+    "title": "모각작 그룹 채팅 3.05 API 계약",
+    "version": "3.05-contract.2",
+    "description": "#115에서 전송·내역·발신자 조회를 구현했다. 확인 상태 API는 #118, 실시간 이벤트는 #116에서 연결한다. 정책/이벤트/동기화의 규범적 설명은 docs/group-chat-contract.md 참조."
   },
   "servers": [
     {
@@ -38,6 +38,7 @@
       ],
       "post": {
         "operationId": "sendGroupChatMessage",
+        "x-implementation-status": "implemented-in-115",
         "tags": [
           "Group chat 3.05"
         ],
@@ -166,6 +167,7 @@
       },
       "get": {
         "operationId": "getGroupChatMessages",
+        "x-implementation-status": "implemented-in-115",
         "tags": [
           "Group chat 3.05"
         ],
@@ -386,6 +388,7 @@
       ],
       "get": {
         "operationId": "getGroupChatState",
+        "x-implementation-status": "planned-in-118",
         "tags": [
           "Group chat 3.05"
         ],
@@ -454,6 +457,7 @@
       ],
       "put": {
         "operationId": "updateGroupChatReadState",
+        "x-implementation-status": "planned-in-118",
         "tags": [
           "Group chat 3.05"
         ],
@@ -535,6 +539,7 @@
       ],
       "get": {
         "operationId": "getGroupChatSenders",
+        "x-implementation-status": "implemented-in-115",
         "tags": [
           "Group chat 3.05"
         ],

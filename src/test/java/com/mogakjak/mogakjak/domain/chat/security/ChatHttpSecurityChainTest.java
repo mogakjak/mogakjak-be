@@ -8,6 +8,7 @@ import com.mogakjak.mogakjak.global.auth.security.handler.*;
 import com.mogakjak.mogakjak.global.auth.security.util.JwtUtil;
 import com.mogakjak.mogakjak.global.auth.service.CustomOAuth2UserService;
 import com.mogakjak.mogakjak.global.config.SecurityConfig;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.junit.jupiter.api.*;
 import org.springframework.context.annotation.*;
 import org.springframework.mock.web.MockServletContext;
@@ -74,7 +75,7 @@ class ChatHttpSecurityChainTest {
         mvc.perform(get("/ping")).andExpect(status().isOk()).andExpect(content().string("ok"));
     }
 
-    @Configuration @EnableWebMvc @EnableWebSecurity
+    @TestConfiguration(proxyBeanMethods = true) @EnableWebMvc @EnableWebSecurity
     static class Config {
         @Bean ObjectMapper mapper() { return new ObjectMapper(); }
         @Bean UserRepository users() { return mock(UserRepository.class); }

@@ -13,6 +13,7 @@ import jakarta.persistence.LockModeType;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import static com.mogakjak.mogakjak.domain.chat.service.GroupChatStorageException.Reason.*;
 
@@ -44,7 +45,7 @@ public class GroupChatStorageService {
         }
         long next = lockedSequence(groupId).next();
         var message = GroupChatMessage.create(groupId, senderId, clientMessageId, next, content,
-                LocalDateTime.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul")));
+                LocalDateTime.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul")).truncatedTo(ChronoUnit.MICROS));
         return new StoredMessage(messages.saveAndFlush(message), true);
     }
 

@@ -29,9 +29,13 @@ public class ChatAccessException extends RuntimeException {
     public static ChatAccessException invalidRequest() {
         return new ChatAccessException(HttpStatus.BAD_REQUEST, "CHAT_INVALID_REQUEST", "잘못된 채팅 요청입니다.");
     }
+    public static ChatAccessException invalidSender() {
+        return new ChatAccessException(HttpStatus.BAD_REQUEST, "CHAT_INVALID_SENDER", "잘못된 발신자 조회 요청입니다.");
+    }
 
     public ErrorBody toBody() {
         return new ErrorBody(status.value(), getMessage(), null, code);
     }
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
     public record ErrorBody(int statusCode, String message, Object data, String code) {}
 }

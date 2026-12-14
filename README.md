@@ -73,8 +73,9 @@
 - [OpenAPI 요청·응답 스키마와 목업 예제](docs/openapi/group-chat-3.05.json)
 - [저장 모델·마이그레이션 및 후속 연동](docs/group-chat-storage.md)
 - [HTTP·WebSocket 인증 및 그룹 접근 제어](docs/group-chat-access.md)
+- [메시지 전송·내역·발신자 조회 API](docs/group-chat-api.md)
 
-연동 계약은 #112, 저장 계층은 #113에서 작성합니다. HTTP·실시간 연동은 #114~#119에서 진행합니다.
+연동 계약 #112, 저장 계층 #113, 접근 제어 #114, 메시지 REST API #115를 구현했습니다. 실시간 연동·확인 상태는 후속 이슈에서 진행합니다.
 
 # 🛠️ 개발 환경 및 사용 기술 스택
 
