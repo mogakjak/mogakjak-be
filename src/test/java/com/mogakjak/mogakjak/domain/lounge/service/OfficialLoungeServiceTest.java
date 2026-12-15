@@ -55,6 +55,7 @@ import static org.mockito.Mockito.mock;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class OfficialLoungeServiceTest {
     @Mock private org.springframework.context.ApplicationEventPublisher chatEvents;
+    @Mock private com.mogakjak.mogakjak.domain.chat.service.GroupChatStorageService groupChatStorage;
 
     @Mock
     private GroupRepository groupRepository;
@@ -294,6 +295,7 @@ class OfficialLoungeServiceTest {
         when(userGroupRepository.findMateIdsByUser(any(UUID.class), anyCollection())).thenReturn(Set.of());
 
         officialLoungeService.enter(userId);
+        verify(groupChatStorage).initializeReadStateIfAbsent(any(), eq(userId));
 
         verify(redisPubSubService).publish(eq("official-lounge-presence"), anyString());
     }

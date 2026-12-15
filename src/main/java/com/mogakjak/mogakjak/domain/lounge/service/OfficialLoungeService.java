@@ -80,6 +80,7 @@ public class OfficialLoungeService {
     private final UserGroupRepository userGroupRepository;
     private final LoungeNpcViewService npcViewService;
     private final ApplicationEventPublisher chatEvents;
+    private final com.mogakjak.mogakjak.domain.chat.service.GroupChatStorageService groupChatStorage;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     {
@@ -110,6 +111,7 @@ public class OfficialLoungeService {
             throw new CustomException(ErrorCode.OFFICIAL_LOUNGE_FULL);
         }
 
+        groupChatStorage.initializeReadStateIfAbsent(lounge.getId(), userId);
         publishPresenceUpdate(lounge.getId(), userId, "ENTER");
         log.info("공식 라운지 입실 완료 - userId={}, loungeId={}", userId, lounge.getId());
         return getSummary(userId);

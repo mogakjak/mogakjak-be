@@ -20,6 +20,9 @@ public class ChatOutboxWriter {
     public void sendersInvalidated(UUID groupId, List<UUID> userIds) {
         if (!userIds.isEmpty()) enqueue(ChatEvents.Channel.SENDERS_INVALIDATED, new ChatEvents.SendersInvalidated(groupId, userIds));
     }
+    public void readStateUpdated(UUID userId, UUID groupId, long position) {
+        enqueue(ChatEvents.Channel.READ_STATE, new ChatEvents.DirectedReadState(userId, new ChatEvents.ReadStateUpdated(groupId, position)));
+    }
     public void accessRevoked(UUID userId, UUID groupId, ChatEvents.Reason reason) {
         enqueue(ChatEvents.Channel.ACCESS_REVOKED, new ChatEvents.DirectedRevocation(userId, new ChatEvents.AccessRevoked(groupId, reason)));
     }

@@ -1,25 +1,9 @@
 // Browser/Node ESM. No framework, credentials, storage or STOMP connection ownership.
-const MAX_SEQUENCE = 9223372036854775807n;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { UUID, sequence, ChatProtocolError, ChatTransportError, validMessage } from './protocol.mjs';
+import { GroupChatReadState } from './read-state.mjs';
+export { sequence, ChatProtocolError, ChatTransportError } from './protocol.mjs';
 const copy = value => structuredClone(value);
 const aborted = () => new DOMException('Chat operation cancelled', 'AbortError');
-export class ChatProtocolError extends Error {
-  constructor() { super('Invalid chat response'); this.code = 'CHAT_PROTOCOL_ERROR'; }
-}
-export class ChatTransportError extends Error {
-  constructor(status = 0, code = 'CHAT_NETWORK_ERROR') { super('Chat request failed'); this.status = status; this.code = code; }
-}
-export function sequence(value) {
-  if (typeof value !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(value)) throw new ChatProtocolError();
-  const result = BigInt(value);
-  if (result > MAX_SEQUENCE) throw new ChatProtocolError();
-  return result;
-}
-function validMessage(message, groupId) {
-  if (!message || !UUID.test(message.id) || message.groupId !== groupId || !UUID.test(message.clientMessageId)
-      || typeof message.content !== 'string' || !message.sentAt || !UUID.test(message.sender?.userId)
-      || sequence(message.sequence) === 0n) throw new ChatProtocolError();
-}
 function failure(error) {
   return { status: Number.isInteger(error.status) ? error.status : 0,
     code: error instanceof ChatProtocolError ? error.code : typeof error.code === 'string' && /^CHAT_[A-Z_]+$/.test(error.code) ? error.code : 'CHAT_NETWORK_ERROR' };
@@ -47,6 +31,7 @@ export class GroupChatRecovery {
     this.messages = new Map(); this.positions = new Map(); this.senders = new Map(); this.buffer = new Map();
     this.requests = new Map(); this.sends = new Map(); this.senderRevision = 0;
     this.active = null; this.preview = null; this.lastError = null;
+    this.readState = new GroupChatReadState({ groupId, userId }); this.isChatOpen = false; this.readTask = null; this.readBlocked = false;
   }
   // The caller binds each STOMP callback to this returned generation and its actual subscription id.
   begin({ groupSubscriptionId, personalSubscriptionId }) {
@@ -81,6 +66,8 @@ export class GroupChatRecovery {
       } else if (event.type === 'CHAT_MESSAGE_CREATED') {
         if (event.message?.groupId !== this.groupId) return;
         this._accept(event.message, 'live', this.now()); this._emit();
+      } else if (event.type === 'CHAT_READ_STATE_UPDATED' && event.groupId === this.groupId) {
+        this.readState.mergeEvent(event); this._emit();
       } else if (event.type === 'CHAT_ACCESS_REVOKED' && event.groupId === this.groupId) {
         this._end({ status: 403, code: 'CHAT_ACCESS_DENIED' });
       } else if (event.type === 'CHAT_SENDERS_INVALIDATED' && event.groupId === this.groupId) {
@@ -91,12 +78,44 @@ export class GroupChatRecovery {
   snapshot() {
     return { phase: this.phase, generation: this.generation, completedSequence: this.completed,
       highestObservedSequence: this.highest.toString(), lastError: copy(this.lastError),
+      readState: this.readState.snapshot(), isChatOpen: this.isChatOpen,
       messages: [...this.messages.values()].sort((a, b) => sequence(a.sequence) < sequence(b.sequence) ? -1 : 1)
         .map(message => copy({ ...message, sender: this.senders.get(message.sender.userId) ?? message.sender })),
       requests: [...this.requests.values()].map(copy),
       preview: this.preview && this.preview.expiresAt > this.now() ? copy(this.preview) : null };
   }
   settled() { return this.active ?? Promise.resolve(); }
+  setOpen(open) {
+    this.isChatOpen = Boolean(open); this._emit();
+    if (this.isChatOpen) void this.sync().catch(() => {});
+  }
+  markRendered(position) {
+    if (!this.isChatOpen || this.phase !== 'ready') return Promise.resolve();
+    try { if (this.readState.markRendered(position)) this.readBlocked = false; }
+    catch (error) { return Promise.reject(error); }
+    return this._confirmRendered();
+  }
+  _confirmRendered() {
+    if (this.readTask) return this.readTask;
+    if (!this.transport.confirm || !this.isChatOpen || this.phase !== 'ready' || this.readBlocked || !this.readState.loaded) return Promise.resolve();
+    const generation = this.generation, signal = this.controller.signal;
+    const task = Promise.resolve().then(async () => {
+      while (this.isChatOpen && this.readState.rendered > this.readState.lastRead) {
+        this._current(generation);
+        const position = this.readState.rendered.toString();
+        const state = await this.transport.confirm(position, signal); this._current(generation);
+        if (sequence(state.lastReadSequence) < sequence(position)) throw new ChatProtocolError();
+        this.readState.mergeState(state); this._emit();
+      }
+    }).catch(error => {
+      if (generation === this.generation && error.name !== 'AbortError') {
+        this.readBlocked = error.status === 400 || error instanceof ChatProtocolError;
+        this._handle(error, true); this._emit();
+      }
+      throw error;
+    }).finally(() => { if (this.readTask === task) this.readTask = null; });
+    this.readTask = task; return task;
+  }
   // Calls during an active recovery coalesce into one trailing round; they never overlap.
   sync() {
     if (this.phase !== 'ready') return Promise.resolve();
@@ -130,6 +149,11 @@ export class GroupChatRecovery {
     // Immediately catches the gap after the initial latest window. Each round freezes its own upper bound.
     await this._round(generation);
     await this._refreshSenders(generation);
+    if (this.transport.state) {
+      const state = await this.transport.state(this.controller.signal); this._current(generation);
+      this.readState.mergeState(state);
+    }
+    void this._confirmRendered().catch(() => {});
     this.lastError = null; this._emit();
   }
   async _round(generation) {
@@ -186,6 +210,7 @@ export class GroupChatRecovery {
     }
     this.highest = position > this.highest ? position : this.highest;
     this.positions.set(message.sequence, message.id); this.messages.set(message.id, copy(message));
+    this.readState.observe(message);
     if (!this.senders.has(message.sender.userId)) this.senders.set(message.sender.userId, copy(message.sender));
   }
   async _refreshSenders(generation) {
@@ -254,7 +279,7 @@ export class GroupChatRecovery {
     this.controller?.abort(); this.generation++; this.phase = phase;
     for (const timer of [this.pollTimer, this.readyTimer, this.previewTimer]) this.cancel(timer);
     for (const request of this.requests.values()) if (request.status === 'sending') request.status = 'failed';
-    this.sends.clear(); this.active = null; this.buffer.clear(); this.expected = null;
+    this.sends.clear(); this.active = null; this.readTask = null; this.buffer.clear(); this.expected = null;
     if (phase !== 'ended' && this.preview?.expiresAt > this.now()) {
       this.previewTimer = this.schedule(() => this._emit(), this.preview.expiresAt - this.now());
     }
@@ -262,6 +287,7 @@ export class GroupChatRecovery {
   _end(error, notify = true) {
     this._stop('ended'); this.messages.clear(); this.positions.clear(); this.senders.clear(); this.preview = null;
     this.completed = null; this.highest = 0n; this.lastError = error;
+    this.readState = new GroupChatReadState({ groupId: this.groupId, userId: this.userId }); this.isChatOpen = false;
     if (notify) this.onAccessEnded(copy(error)); this._emit();
   }
   _emit() { this.onChange(this.snapshot()); }

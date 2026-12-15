@@ -7,7 +7,7 @@ import java.util.UUID;
 public final class ChatEvents {
     private ChatEvents() {}
     public enum Channel {
-        MESSAGE("group-chat-message"), SENDERS_INVALIDATED("group-chat-sender-invalidated"), ACCESS_REVOKED("group-chat-access-revoked");
+        MESSAGE("group-chat-message"), READ_STATE("group-chat-read-state"), SENDERS_INVALIDATED("group-chat-sender-invalidated"), ACCESS_REVOKED("group-chat-access-revoked");
         private final String redisName;
         Channel(String redisName) { this.redisName = redisName; }
         public String redisName() { return redisName; }
@@ -24,6 +24,10 @@ public final class ChatEvents {
         public AccessRevoked(UUID groupId, Reason reason) { this("CHAT_ACCESS_REVOKED", groupId, reason); }
     }
     public record DirectedRevocation(UUID userId, AccessRevoked event) {}
+    public record ReadStateUpdated(String type, UUID groupId, String lastReadSequence) {
+        public ReadStateUpdated(UUID groupId, long lastReadSequence) { this("CHAT_READ_STATE_UPDATED", groupId, Long.toString(lastReadSequence)); }
+    }
+    public record DirectedReadState(UUID userId, ReadStateUpdated event) {}
     public record SubscriptionReady(String type, String subscriptionId) {
         public SubscriptionReady(String subscriptionId) { this("CHAT_SUBSCRIPTION_READY", subscriptionId); }
     }

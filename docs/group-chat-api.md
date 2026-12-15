@@ -50,7 +50,7 @@ profileUrl/groupRole/cursor의 null은 전역 JSON null 생략 설정과 관계�
 
 #116에서 created=true인 최초 저장에 대해 동일 트랜잭션 outbox 등록과 커밋 후 Redis 발행을 연결했다. 자세한 장애·재시도 동작은 [실시간 전달](group-chat-realtime.md) 참고.
 #117의 [복구 모듈·오류별 재시도 및 적용 예제](group-chat-recovery.md)는 위 전송/조회 API를 사용한다.
-GET /state 및 PUT /read-state는 #118에서 추가하며 현재 OpenAPI에는 planned-in-118로 표시한다.
+GET /state 및 PUT /read-state는 #118에서 구현했다. [상태·확인 API와 다중 탭 정책](group-chat-read-state.md)을 참고한다.
 숫자 배지·읽음 인원·마크다운 렌더링·사용자 삭제/수정은 제공하지 않는다.
 
 ## 검증

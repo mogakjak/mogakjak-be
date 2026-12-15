@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 @Table(name = "group_chat_outbox", indexes = @Index(name = "idx_chat_outbox_due", columnList = "next_attempt_at,created_at,id"))
 public class ChatOutbox extends BaseSchema {
     @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
     @Column(nullable = false, updatable = false, length = 32)
     private ChatEvents.Channel channel;
     @Column(nullable = false, updatable = false, columnDefinition = "longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin")

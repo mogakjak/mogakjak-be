@@ -52,6 +52,13 @@ class ChatRealtimeTransportTest {
                 var personal1 = subscribeReady(tab1, "/topic/user/" + me + "/chat");
                 var personal2 = subscribeReady(tab2, "/topic/user/" + me + "/chat");
                 var redis = first.getBean(StringRedisTemplate.class);
+                var read = new ChatEvents.DirectedReadState(me, new ChatEvents.ReadStateUpdated(group, 9007199254740993L));
+                redis.convertAndSend("group-chat-read-state", ChatEventJson.encode(read));
+                for (var queue : List.of(personal1, personal2)) {
+                    var frame = requireFrame(queue); assertEquals("CHAT_READ_STATE_UPDATED", frame.get("type"));
+                    assertEquals("9007199254740993", frame.get("lastReadSequence")); assertFalse(frame.containsKey("hasNew"));
+                }
+                assertNull(sender1.poll(100, TimeUnit.MILLISECONDS)); assertNull(receiver.poll(100, TimeUnit.MILLISECONDS));
                 var dto = new GroupChatResponses.Message(UUID.randomUUID(), group, "9007199254740993", UUID.randomUUID(), "😀 original\ntext",
                         OffsetDateTime.now(ZoneOffset.ofHours(9)), new GroupChatResponses.Sender(me, "sender", null, GroupRole.HOST, false));
                 var event = new ChatEvents.MessageCreated(dto);

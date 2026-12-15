@@ -34,6 +34,14 @@ public class GroupChatRedisSubscriber implements MessageListener {
                 if (!"CHAT_SENDERS_INVALIDATED".equals(event.type()) || event.groupId() == null || event.userIds() == null
                         || event.userIds().isEmpty() || event.userIds().size() > 100 || event.userIds().stream().anyMatch(Objects::isNull)) throw new IllegalArgumentException();
                 template.convertAndSend("/topic/group/" + event.groupId() + "/chat", event);
+            } else if (channel.equals(ChatEvents.Channel.READ_STATE.redisName())) {
+                var directed = ChatEventJson.decode(payload, ChatEvents.DirectedReadState.class);
+                var event = Objects.requireNonNull(directed.event());
+                if (directed.userId() == null || event.groupId() == null || !"CHAT_READ_STATE_UPDATED".equals(event.type())
+                        || event.lastReadSequence() == null || !event.lastReadSequence().matches("0|[1-9][0-9]{0,18}")
+                        || Long.parseLong(event.lastReadSequence()) < 0) throw new IllegalArgumentException();
+                access.requireAccess(directed.userId(), event.groupId());
+                template.convertAndSend("/topic/user/" + directed.userId() + "/chat", event);
             } else if (channel.equals(ChatEvents.Channel.ACCESS_REVOKED.redisName())) {
                 revoke(ChatEventJson.decode(payload, ChatEvents.DirectedRevocation.class));
             }
