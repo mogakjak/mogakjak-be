@@ -65,5 +65,15 @@ dependencies {
 }
 
 tasks.named('test') {
+    inputs.files('clients/group-chat/recovery.mjs', 'clients/group-chat/http-transport.mjs',
+            'clients/group-chat/stomp-bindings.mjs', 'clients/group-chat/verify-server-fixture.mjs')
+            .withPropertyName('groupChatRecoveryContract')
 	useJUnitPlatform()
+}
+
+// Optional browser-neutral integration contract checks; no Node dependency in bootJar.
+tasks.register('verifyGroupChatRecovery', Exec) {
+    group = 'verification'
+    description = 'Verify group chat recovery and HTTP/STOMP integration contract (Node 18+)'
+    commandLine 'node', '--test', 'clients/group-chat/recovery.test.mjs', 'clients/group-chat/http-transport.test.mjs'
 }
