@@ -72,6 +72,16 @@ public class GroupChatStorageService {
 
     @Transactional
     public ReadSnapshot advanceReadPosition(UUID groupId, UUID userId, long position) {
+        return confirmReadPosition(groupId, userId, position).state();
+    }
+
+    @Transactional
+    public ReadSnapshot currentReadSnapshot(UUID groupId, UUID userId) {
+        return confirmReadPosition(groupId, userId, 0).state();
+    }
+
+    @Transactional
+    public ReadConfirmation confirmReadPosition(UUID groupId, UUID userId, long position) {
         lockGroup(groupId);
         long head = lockedSequence(groupId).getLastSequence();
         if (position < 0 || position > head || (position > 0 && messages.findPositionForUpdate(groupId, position).isEmpty())) {
@@ -79,9 +89,11 @@ public class GroupChatStorageService {
         }
         var state = lockedReadState(groupId, userId).orElseGet(() ->
                 readStates.save(GroupChatReadState.create(groupId, userId, 0)));
+        long previous = state.getLastReadSequence();
         state.advanceTo(position);
         var others = messages.findLatestOtherForUpdate(groupId, userId, head, PageRequest.of(0, 1));
-        return new ReadSnapshot(state.getLastReadSequence(), head, others.isEmpty() ? 0 : others.getFirst().getSequenceNumber());
+        return new ReadConfirmation(new ReadSnapshot(state.getLastReadSequence(), head,
+                others.isEmpty() ? 0 : others.getFirst().getSequenceNumber()), state.getLastReadSequence() > previous);
     }
 
     public ReadSnapshot readSnapshot(UUID groupId, UUID userId) {
@@ -161,6 +173,7 @@ public class GroupChatStorageService {
     }
 
     public record StoredMessage(GroupChatMessage message, boolean created) {}
+    public record ReadConfirmation(ReadSnapshot state, boolean changed) {}
     public record ReadSnapshot(long lastReadSequence, long latestSequence, long latestOtherSequence) {
         public boolean hasNew() { return latestOtherSequence > lastReadSequence; }
     }

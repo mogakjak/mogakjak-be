@@ -11,7 +11,7 @@ export function createChatHttpTransport({ groupId, getAccessToken, apiBaseUrl = 
   });
   groupId = groupId.toLowerCase();
   const base = `${apiBaseUrl.replace(/\/$/, '')}/api/groups/${groupId}/chat`;
-  async function request(path, body, signal) {
+  async function request(path, body, signal, method = body ? 'POST' : 'GET') {
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal.addEventListener('abort', abort, { once: true });
@@ -23,7 +23,7 @@ export function createChatHttpTransport({ groupId, getAccessToken, apiBaseUrl = 
       const headers = { Accept: 'application/json' };
       if (token) headers.Authorization = `Bearer ${token}`;
       if (body) headers['Content-Type'] = 'application/json';
-      const response = await abortable(fetchImpl(base + path, { method: body ? 'POST' : 'GET', headers,
+      const response = await abortable(fetchImpl(base + path, { method, headers,
         ...(body ? { body: JSON.stringify(body) } : {}), signal: controller.signal, credentials: 'include', cache: 'no-store' }), controller.signal);
       let json;
       try { json = await abortable(response.json(), controller.signal); }
@@ -40,6 +40,8 @@ export function createChatHttpTransport({ groupId, getAccessToken, apiBaseUrl = 
   return {
     page: (query, signal) => request(`/messages?${new URLSearchParams(query)}`, null, signal),
     send: (body, signal) => request('/messages', body, signal),
+    state: signal => request('/state', null, signal),
+    confirm: (position, signal) => request('/read-state', { lastReadSequence: position }, signal, 'PUT'),
     senders: (ids, signal) => request(`/senders?${new URLSearchParams({ userIds: ids.join(',') })}`, null, signal),
   };
 }

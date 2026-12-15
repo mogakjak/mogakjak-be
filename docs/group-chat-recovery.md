@@ -3,14 +3,16 @@
 서버는 #115의 `GET /messages?afterSequence=...&snapshotSequence=...`와 멱등 POST, #116의 구독 READY 및 확정 이벤트를 사용한다.
 #117은 이 서버 동작을 실제 MySQL에서 검증하고, 프론트가 적용할 수 있는 ESM 복구 모듈·HTTP/STOMP 어댑터·타입 선언을 제공한다.
 채팅 화면에 이 모듈을 적용하는 작업은 #119 연동에서 진행한다. 기존 프론트 저장소의 화면/인증 코드는 이 PR에서 변경하지 않는다.
-New/확인 상태 API·이벤트 처리는 #118에서 이어가며 이 모듈은 읽음 위치를 임의로 전진시키지 않는다.
+#118에서 [New/확인 상태 API·개인 이벤트와 렌더 후 확인 연동](group-chat-read-state.md)을 연결했다. 모듈은 렌더 콜백 없이 확인 위치를 임의로 전진시키지 않는다.
 
 ## 파일과 적용 경계
 
 - [recovery.mjs](../clients/group-chat/recovery.mjs): 그룹별 복구·병합·재전송·미리보기 상태.
 - [http-transport.mjs](../clients/group-chat/http-transport.mjs): 실제 fetch 기반 API 호출, Bearer 인증, timeout/취소 및 오류 분류.
 - [stomp-bindings.mjs](../clients/group-chat/stomp-bindings.mjs): 기존 STOMP Client에 두 chat 구독과 브라우저 복귀 트리거를 연결.
-- 같은 이름의 `.d.mts`: TypeScript 연동 타입. 프론트 적용 시 위 세 모듈과 선언을 함께 가져온다. 테스트/fixture 검증 스크립트는 런타임에 포함하지 않는다.
+- [read-state.mjs](../clients/group-chat/read-state.mjs): New/확인 위치의 최대값 병합과 수신 위치 검증.
+- [protocol.mjs](../clients/group-chat/protocol.mjs): 공통 순서·메시지 형식 검증.
+- 같은 이름의 `.d.mts`: TypeScript 연동 타입. 프론트 적용 시 위 다섯 런타임 모듈과 선언을 함께 가져온다. 테스트/fixture 검증 스크립트는 런타임에 포함하지 않는다.
 
 프레임워크·새 npm 패키지 없이 동작하며 BigInt, fetch, AbortController, structuredClone을 사용한다. 테스트 실행 환경은 Node 18+다.
 사용자별·그룹별로 인스턴스를 만들고 그룹 이동/탈퇴/계정 변경 시 정리한다. 메시지·초안·토큰을 localStorage에 쓰거나 로그에 출력하지 않는다.
@@ -82,7 +84,7 @@ const recovery = new GroupChatRecovery({
     requestExistingAuthRefresh(); // 성공 후 앱이 CONNECT를 다시 수행
   },
   onAccessEnded: () => binding?.unsubscribe(),
-  onControl: handleOtherChatControl, // 확인 상태 이벤트는 #118에서 연결
+  onControl: handleOtherChatControl, // 확인 상태는 모듈 내부에서 병합
 });
 const stopTriggers = bindChatRecoveryTriggers(recovery, { window, document });
 

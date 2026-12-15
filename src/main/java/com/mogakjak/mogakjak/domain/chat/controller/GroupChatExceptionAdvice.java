@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = GroupChatController.class)
+@RestControllerAdvice(assignableTypes = {GroupChatController.class, GroupChatStateController.class})
 public class GroupChatExceptionAdvice {
     @ExceptionHandler(ChatAccessException.class)
     public ResponseEntity<ChatAccessException.ErrorBody> access(ChatAccessException e) {

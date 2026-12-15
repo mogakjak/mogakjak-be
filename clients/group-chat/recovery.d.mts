@@ -5,14 +5,19 @@ export interface PageQuery { limit: number; afterSequence?: string; snapshotSequ
 export interface SendBody { readonly clientMessageId: string; readonly content: string }
 export interface Failure { status: number; code: string }
 export interface RequestState extends SendBody { status: 'pending' | 'sending' | 'failed' | 'sent'; attempts: number; error: Failure | null }
+export interface ChatState { groupId: string; lastReadSequence: string; latestSequence: string; latestOtherSequence: string; hasNew: boolean }
+export interface LocalReadState extends Omit<ChatState, 'hasNew'> { hasNew: boolean | null; loaded: boolean; renderedSequence: string }
 export interface Transport {
   page(query: PageQuery, signal: AbortSignal): Promise<Page>;
   send(body: SendBody, signal: AbortSignal): Promise<Message>;
+  state?(signal: AbortSignal): Promise<ChatState>;
+  confirm?(position: string, signal: AbortSignal): Promise<ChatState>;
   senders?(userIds: string[], signal: AbortSignal): Promise<{ items: Sender[] }>;
 }
 export interface RecoverySnapshot {
   phase: 'offline' | 'subscribing' | 'ready' | 'auth-required' | 'blocked' | 'ended';
   generation: number; completedSequence: string | null; highestObservedSequence: string;
+  readState: LocalReadState; isChatOpen: boolean;
   lastError: Failure | null; messages: Message[]; requests: RequestState[];
   preview: { messageId: string; sequence: string; content: string; expiresAt: number } | null;
 }
@@ -37,6 +42,7 @@ export class GroupChatRecovery {
   begin(ids: { groupSubscriptionId: string; personalSubscriptionId: string }): number;
   receive(event: ChatEvent, context: { generation: number; subscriptionId: string }): void;
   disconnect(): void; close(): void; connectionFailed(error?: Error): void;
+  setOpen(open: boolean): void; markRendered(position: string): Promise<void>;
   snapshot(): RecoverySnapshot; settled(): Promise<void>; sync(): Promise<void>;
   createRequest(content: string, clientMessageId?: string): string;
   transmit(clientMessageId: string): Promise<Message>;

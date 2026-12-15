@@ -3,7 +3,7 @@
   "info": {
     "title": "모각작 그룹 채팅 3.05 API 계약",
     "version": "3.05-contract.2",
-    "description": "#115에서 전송·내역·발신자 조회, #116에서 실시간 메시지·발신자 갱신·접근 종료·READY를 구현했다. 확인 상태 API/이벤트는 #118, #117은 복구 모듈·서버 교차 검증·연동 계약을 제공하며 실제 화면 적용은 #119에서 진행한다. 정책/이벤트/동기화는 docs/group-chat-contract.md, 전송/재시도는 docs/group-chat-realtime.md 참조."
+    "description": "#115에서 전송·내역·발신자 조회, #116에서 실시간 메시지·발신자 갱신·접근 종료·READY를 구현했다. #118에서 확인 상태 API/개인 이벤트·모듈 연동을 구현했다. #117은 복구 모듈·서버 교차 검증·연동 계약을 제공하며 실제 화면 적용은 #119에서 진행한다. 정책/이벤트/동기화는 docs/group-chat-contract.md, 전송/재시도는 docs/group-chat-realtime.md 참조."
   },
   "servers": [
     {
@@ -388,7 +388,7 @@
       ],
       "get": {
         "operationId": "getGroupChatState",
-        "x-implementation-status": "planned-in-118",
+        "x-implementation-status": "implemented-in-118",
         "tags": [
           "Group chat 3.05"
         ],
@@ -457,7 +457,7 @@
       ],
       "put": {
         "operationId": "updateGroupChatReadState",
-        "x-implementation-status": "planned-in-118",
+        "x-implementation-status": "implemented-in-118",
         "tags": [
           "Group chat 3.05"
         ],
@@ -1352,7 +1352,7 @@
       "CHAT_SENDERS_INVALIDATED": "implemented-in-116",
       "CHAT_ACCESS_REVOKED": "implemented-in-116",
       "CHAT_SUBSCRIPTION_READY": "implemented-in-116",
-      "CHAT_READ_STATE_UPDATED": "planned-in-118"
+      "CHAT_READ_STATE_UPDATED": "implemented-in-118"
     }
   },
   "externalDocs": {
@@ -1369,6 +1369,7 @@
     "pollIntervalMs": 15000,
     "subscriptionReadyTimeoutMs": 10000,
     "sendMaxAttempts": 3,
-    "previewLifetimeMs": 30000
+    "previewLifetimeMs": 30000,
+    "readStateImplementation": "implemented-in-118; confirm only after open-window render callback"
   }
 }

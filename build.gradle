@@ -65,7 +65,7 @@ dependencies {
 }
 
 tasks.named('test') {
-    inputs.files('clients/group-chat/recovery.mjs', 'clients/group-chat/http-transport.mjs',
+    inputs.files('clients/group-chat/protocol.mjs', 'clients/group-chat/read-state.mjs', 'clients/group-chat/recovery.mjs', 'clients/group-chat/http-transport.mjs',
             'clients/group-chat/stomp-bindings.mjs', 'clients/group-chat/verify-server-fixture.mjs')
             .withPropertyName('groupChatRecoveryContract')
 	useJUnitPlatform()
@@ -75,5 +75,5 @@ tasks.named('test') {
 tasks.register('verifyGroupChatRecovery', Exec) {
     group = 'verification'
     description = 'Verify group chat recovery and HTTP/STOMP integration contract (Node 18+)'
-    commandLine 'node', '--test', 'clients/group-chat/recovery.test.mjs', 'clients/group-chat/http-transport.test.mjs'
+    commandLine 'node', '--test', 'clients/group-chat/recovery.test.mjs', 'clients/group-chat/http-transport.test.mjs', 'clients/group-chat/read-state.test.mjs'
 }

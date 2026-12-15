@@ -54,7 +54,7 @@ test('real loopback HTTP response loss retries the same body and receives a sing
   try {
     const transport = createChatHttpTransport({ groupId, getAccessToken: () => 'local-test-token', apiBaseUrl: `http://127.0.0.1:${server.address().port}` });
     // Sender refresh is covered separately; this HTTP fixture exposes only messages.
-    delete transport.senders;
+    delete transport.senders; delete transport.state; delete transport.confirm;
     recovery = new GroupChatRecovery({ groupId, userId, transport, retryWait: async () => {} });
     const generation = recovery.begin({ groupSubscriptionId: 'g', personalSubscriptionId: 'p' });
     for (const subscriptionId of ['g', 'p']) recovery.receive({ type: 'CHAT_SUBSCRIPTION_READY', subscriptionId }, { generation, subscriptionId });
@@ -74,4 +74,13 @@ test('a 401 with null JSON still requires auth, and malformed success envelope f
   await assert.rejects(unauthorized.page({ limit: 50 }, new AbortController().signal), { status: 401 });
   const malformed = createChatHttpTransport({ groupId, getAccessToken: () => '', fetchImpl: async () => response(200, null) });
   await assert.rejects(malformed.page({ limit: 50 }, new AbortController().signal), { code: 'CHAT_PROTOCOL_ERROR' });
+});
+
+test('state and confirmation use authenticated GET/PUT with a decimal string body and no cache', async () => {
+  const calls = [], current = { groupId, lastReadSequence: '1', latestSequence: '1', latestOtherSequence: '1', hasNew: false };
+  const transport = createChatHttpTransport({ groupId, getAccessToken: () => 'token', fetchImpl: async (url, init) => { calls.push({ url, init }); return response(200, current); } });
+  const signal = new AbortController().signal;
+  assert.deepEqual(await transport.state(signal), current); await transport.confirm('1', signal);
+  assert.equal(calls[0].url.endsWith('/state'), true); assert.equal(calls[1].init.method, 'PUT');
+  assert.equal(calls[1].init.body, '{"lastReadSequence":"1"}'); assert.equal(calls[0].init.cache, 'no-store');
 });

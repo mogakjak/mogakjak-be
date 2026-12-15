@@ -28,6 +28,12 @@ public final class GroupChatResponses {
     }
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Page(List<Message> items, boolean hasMore, String nextBeforeSequence, String nextAfterSequence, String snapshotSequence) {}
+    public record State(UUID groupId, String lastReadSequence, String latestSequence, String latestOtherSequence, boolean hasNew) {
+        public static State from(UUID groupId, com.mogakjak.mogakjak.domain.chat.service.GroupChatStorageService.ReadSnapshot state) {
+            return new State(groupId, Long.toString(state.lastReadSequence()), Long.toString(state.latestSequence()),
+                    Long.toString(state.latestOtherSequence()), state.hasNew());
+        }
+    }
     public record SendResult(Message message, boolean created) {}
     public record Senders(List<Sender> items) {}
 }
