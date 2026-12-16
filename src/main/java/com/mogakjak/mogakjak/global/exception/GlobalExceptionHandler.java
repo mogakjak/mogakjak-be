@@ -56,7 +56,7 @@ public class GlobalExceptionHandler {
                     || e instanceof org.springframework.dao.DataAccessResourceFailureException) {
                 return handleChatAccess(ChatAccessException.unavailable());
             }
-            log.error("Unexpected chat exception: {}", e.getClass().getSimpleName(), e);
+            log.error("Unexpected chat exception: type={}, requestId={}", e.getClass().getSimpleName(), request.getAttribute("chatRequestId"));
             return ResponseEntity.status(500).contentType(MediaType.APPLICATION_JSON)
                     .body(new ChatAccessException.ErrorBody(500, "채팅 요청을 처리할 수 없습니다.", null, "CHAT_INTERNAL_ERROR"));
         }
