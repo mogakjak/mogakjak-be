@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ChatTransportError } from './recovery.mjs';
+import { GroupChatRecovery, ChatTransportError } from './recovery.mjs';
 import { bindChatSubscriptions, bindChatRecoveryTriggers } from './stomp-bindings.mjs';
 import { harness, id, message, clone, deferred, groupId, userId } from './recovery-fixtures.mjs';
 test('queries only after both exact subscription READY frames; stale callbacks and selector-like mismatches do nothing', async () => {
@@ -180,4 +180,23 @@ test('valid uppercase UUID inputs use the server canonical UUID spelling without
   const actual = h.session.createRequest('e\u0301 😀 ', request.toUpperCase()); assert.equal(actual, request);
   await h.session.transmit(actual); assert.deepEqual(body, { clientMessageId: request, content: 'e\u0301 😀 ' });
   assert.equal(h.session.snapshot().messages[0].groupId, group); h.session.close();
+});
+
+test('older pages retain their own cursor when a delayed event older than the initial window arrives', async () => {
+  const h = harness(Array.from({ length: 160 }, (_, i) => message(i + 1))); await h.ready();
+  assert.equal(h.session.snapshot().messages.length, 50); h.live(h.rows[89]);
+  await h.session.loadOlder(); assert.equal(h.queries.some(query => query.beforeSequence === '111'), true);
+  await h.session.loadOlder(); await h.session.loadOlder();
+  assert.equal(h.session.snapshot().messages.length, 160); assert.equal(h.session.snapshot().hasOlder, false);
+  assert.equal(h.session.snapshot().preview, null); assert.equal(h.session.snapshot().completedSequence, '160'); h.session.close();
+});
+
+test('default timers preserve the browser Window receiver', () => {
+  const schedule = globalThis.setTimeout, cancel = globalThis.clearTimeout;
+  globalThis.setTimeout = function () { assert.equal(this, globalThis); return 1; };
+  globalThis.clearTimeout = function () { assert.equal(this, globalThis); };
+  try {
+    const engine = new GroupChatRecovery({groupId,userId,transport:{page:async()=>{},send:async()=>{}}});
+    engine.begin({groupSubscriptionId:'g',personalSubscriptionId:'p'}); engine.close();
+  } finally { globalThis.setTimeout = schedule; globalThis.clearTimeout = cancel; }
 });

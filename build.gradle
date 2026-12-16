@@ -68,6 +68,15 @@ tasks.named('test') {
     inputs.files('clients/group-chat/protocol.mjs', 'clients/group-chat/read-state.mjs', 'clients/group-chat/recovery.mjs', 'clients/group-chat/http-transport.mjs',
             'clients/group-chat/stomp-bindings.mjs', 'clients/group-chat/verify-server-fixture.mjs')
             .withPropertyName('groupChatRecoveryContract')
+    // Browser assertions execute the sibling frontend checkout, so source changes must invalidate test output.
+    def frontend = providers.environmentVariable('ISSUE119_FRONTEND_DIR').orElse('disabled').get()
+    inputs.property('groupChatBrowserFrontend', frontend)
+    if (frontend != 'disabled') {
+        inputs.files(fileTree(frontend) {
+            include 'e2e/chat/**', 'src/app/_components/group/chat/**', 'src/app/_hooks/chat/**',
+                    'src/app/_lib/group-chat/**', 'package.json', 'package-lock.json'
+        }).withPropertyName('groupChatBrowserSources')
+    }
 	useJUnitPlatform()
 }
 

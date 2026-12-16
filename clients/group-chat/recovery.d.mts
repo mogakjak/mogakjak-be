@@ -1,7 +1,7 @@
 export interface Sender { userId: string; nickname: string; profileUrl: string | null; groupRole: 'HOST' | 'MEMBER' | null; isDeleted: boolean }
 export interface Message { id: string; groupId: string; sequence: string; clientMessageId: string; content: string; sentAt: string; sender: Sender }
 export interface Page { items: Message[]; hasMore: boolean; nextBeforeSequence: string | null; nextAfterSequence: string | null; snapshotSequence: string }
-export interface PageQuery { limit: number; afterSequence?: string; snapshotSequence?: string }
+export interface PageQuery { limit: number; afterSequence?: string; beforeSequence?: string; snapshotSequence?: string }
 export interface SendBody { readonly clientMessageId: string; readonly content: string }
 export interface Failure { status: number; code: string }
 export interface RequestState extends SendBody { status: 'pending' | 'sending' | 'failed' | 'sent'; attempts: number; error: Failure | null }
@@ -17,6 +17,7 @@ export interface Transport {
 export interface RecoverySnapshot {
   phase: 'offline' | 'subscribing' | 'ready' | 'auth-required' | 'blocked' | 'ended';
   generation: number; completedSequence: string | null; highestObservedSequence: string;
+  hasOlder: boolean; loadingOlder: boolean;
   readState: LocalReadState; isChatOpen: boolean;
   lastError: Failure | null; messages: Message[]; requests: RequestState[];
   preview: { messageId: string; sequence: string; content: string; expiresAt: number } | null;
@@ -42,6 +43,7 @@ export class GroupChatRecovery {
   begin(ids: { groupSubscriptionId: string; personalSubscriptionId: string }): number;
   receive(event: ChatEvent, context: { generation: number; subscriptionId: string }): void;
   disconnect(): void; close(): void; connectionFailed(error?: Error): void;
+  loadOlder(): Promise<void>;
   setOpen(open: boolean): void; markRendered(position: string): Promise<void>;
   snapshot(): RecoverySnapshot; settled(): Promise<void>; sync(): Promise<void>;
   createRequest(content: string, clientMessageId?: string): string;

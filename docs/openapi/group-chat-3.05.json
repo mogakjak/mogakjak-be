@@ -3,7 +3,7 @@
   "info": {
     "title": "모각작 그룹 채팅 3.05 API 계약",
     "version": "3.05-contract.2",
-    "description": "#115에서 전송·내역·발신자 조회, #116에서 실시간 메시지·발신자 갱신·접근 종료·READY를 구현했다. #118에서 확인 상태 API/개인 이벤트·모듈 연동을 구현했다. #117은 복구 모듈·서버 교차 검증·연동 계약을 제공하며 실제 화면 적용은 #119에서 진행한다. 정책/이벤트/동기화는 docs/group-chat-contract.md, 전송/재시도는 docs/group-chat-realtime.md 참조."
+    "description": "#115에서 전송·내역·발신자 조회, #116에서 실시간 메시지·발신자 갱신·접근 종료·READY를 구현했다. #118에서 확인 상태 API/개인 이벤트·모듈 연동을 구현했다. #117은 복구 모듈·서버 교차 검증·연동 계약을 제공하며 실제 화면 적용과 통합 검증은 #119에서 구현했다. 정책/이벤트/동기화는 docs/group-chat-contract.md, 전송/재시도는 docs/group-chat-realtime.md 참조."
   },
   "servers": [
     {
@@ -1361,7 +1361,7 @@
   },
   "x-client-recovery": {
     "implementation": "reference-module-and-server-verification-in-117",
-    "uiIntegration": "planned-in-119",
+    "uiIntegration": "implemented-in-119; paired frontend PR required",
     "documentation": "docs/group-chat-recovery.md",
     "module": "clients/group-chat/recovery.mjs",
     "completedSequence": "Advance only when the fixed snapshot is exhausted; never substitute the largest received sequence.",

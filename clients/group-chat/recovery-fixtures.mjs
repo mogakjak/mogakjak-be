@@ -21,7 +21,7 @@ export function harness(rows = [], overrides = {}) {
   const transport = {
     async page(query) {
       queries.push(clone(query)); const upper = query.snapshotSequence ?? rows.at(-1)?.sequence ?? '0';
-      const matching = rows.filter(row => sequence(row.sequence) <= sequence(upper) && (query.afterSequence === undefined || sequence(row.sequence) > sequence(query.afterSequence)));
+      const matching = rows.filter(row => sequence(row.sequence) <= sequence(upper) && (query.afterSequence === undefined || sequence(row.sequence) > sequence(query.afterSequence)) && (query.beforeSequence === undefined || sequence(row.sequence) < sequence(query.beforeSequence)));
       const items = query.afterSequence === undefined ? matching.slice(-query.limit) : matching.slice(0, query.limit);
       const more = matching.length > items.length;
       return clone({ items, snapshotSequence: upper, hasMore: more, nextBeforeSequence: query.afterSequence === undefined && more ? items[0].sequence : null,

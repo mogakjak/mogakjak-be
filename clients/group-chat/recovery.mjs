@@ -22,7 +22,7 @@ function wait(delay, signal) {
 
 export class GroupChatRecovery {
   constructor({ groupId, userId, transport, now = Date.now, random = Math.random,
-      schedule = setTimeout, cancel = clearTimeout, retryWait = wait, onChange = () => {}, onError = () => {},
+      schedule = (callback, delay) => globalThis.setTimeout(callback, delay), cancel = handle => globalThis.clearTimeout(handle), retryWait = wait, onChange = () => {}, onError = () => {},
       onAuthRequired = () => {}, onAccessEnded = () => {}, onControl = () => {} }) {
     if (!UUID.test(groupId) || !UUID.test(userId) || !transport?.page || !transport?.send) throw new TypeError('Chat configuration required');
     groupId = groupId.toLowerCase(); userId = userId.toLowerCase();
@@ -30,6 +30,7 @@ export class GroupChatRecovery {
     this.generation = 0; this.phase = 'offline'; this.completed = null; this.highest = 0n;
     this.messages = new Map(); this.positions = new Map(); this.senders = new Map(); this.buffer = new Map();
     this.requests = new Map(); this.sends = new Map(); this.senderRevision = 0;
+    this.olderCursor = null; this.olderTask = null;
     this.active = null; this.preview = null; this.lastError = null;
     this.readState = new GroupChatReadState({ groupId, userId }); this.isChatOpen = false; this.readTask = null; this.readBlocked = false;
   }
@@ -79,12 +80,33 @@ export class GroupChatRecovery {
     return { phase: this.phase, generation: this.generation, completedSequence: this.completed,
       highestObservedSequence: this.highest.toString(), lastError: copy(this.lastError),
       readState: this.readState.snapshot(), isChatOpen: this.isChatOpen,
+      hasOlder: this.olderCursor !== null, loadingOlder: this.olderTask !== null,
       messages: [...this.messages.values()].sort((a, b) => sequence(a.sequence) < sequence(b.sequence) ? -1 : 1)
         .map(message => copy({ ...message, sender: this.senders.get(message.sender.userId) ?? message.sender })),
       requests: [...this.requests.values()].map(copy),
       preview: this.preview && this.preview.expiresAt > this.now() ? copy(this.preview) : null };
   }
   settled() { return this.active ?? Promise.resolve(); }
+  loadOlder() {
+    if (this.olderTask) return this.olderTask;
+    if (this.phase !== 'ready' || this.olderCursor === null) return Promise.resolve();
+    const generation = this.generation, before = this.olderCursor;
+    const task = Promise.resolve().then(async () => {
+      const page = await this._page({ beforeSequence: before, limit: 50 }, generation);
+      this._validatePage(page, null, null, 50);
+      if (page.items.some(message => sequence(message.sequence) >= sequence(before))
+          || (page.hasMore && (!page.items.length || page.nextBeforeSequence !== page.items[0].sequence))) throw new ChatProtocolError();
+      for (const message of page.items) this._accept(message, 'history');
+      this.olderCursor = page.hasMore ? page.nextBeforeSequence : null;
+      void this.sync().catch(() => {});
+    }).catch(error => {
+      if (generation === this.generation && error.name !== 'AbortError') this._handle(error);
+      throw error;
+    }).finally(() => {
+      if (this.olderTask === task) { this.olderTask = null; this._emit(); }
+    });
+    this.olderTask = task; this._emit(); return task;
+  }
   setOpen(open) {
     this.isChatOpen = Boolean(open); this._emit();
     if (this.isChatOpen) void this.sync().catch(() => {});
@@ -140,6 +162,8 @@ export class GroupChatRecovery {
       const page = await this._page({ limit: 50 }, generation);
       this._validatePage(page, null, null, 50);
       for (const message of page.items) this._accept(message, 'history');
+      if (page.hasMore && (!page.items.length || page.nextBeforeSequence !== page.items[0].sequence)) throw new ChatProtocolError();
+      this.olderCursor = page.hasMore ? page.nextBeforeSequence : null;
       this.completed = page.snapshotSequence;
       this.highest = this.highest > sequence(this.completed) ? this.highest : sequence(this.completed);
       const buffered = [...this.buffer.values()].sort((a, b) => sequence(a.message.sequence) < sequence(b.message.sequence) ? -1 : 1);
@@ -279,14 +303,14 @@ export class GroupChatRecovery {
     this.controller?.abort(); this.generation++; this.phase = phase;
     for (const timer of [this.pollTimer, this.readyTimer, this.previewTimer]) this.cancel(timer);
     for (const request of this.requests.values()) if (request.status === 'sending') request.status = 'failed';
-    this.sends.clear(); this.active = null; this.readTask = null; this.buffer.clear(); this.expected = null;
+    this.sends.clear(); this.active = null; this.olderTask = null; this.readTask = null; this.buffer.clear(); this.expected = null;
     if (phase !== 'ended' && this.preview?.expiresAt > this.now()) {
       this.previewTimer = this.schedule(() => this._emit(), this.preview.expiresAt - this.now());
     }
   }
   _end(error, notify = true) {
     this._stop('ended'); this.messages.clear(); this.positions.clear(); this.senders.clear(); this.preview = null;
-    this.completed = null; this.highest = 0n; this.lastError = error;
+    this.completed = null; this.highest = 0n; this.olderCursor = null; this.lastError = error;
     this.readState = new GroupChatReadState({ groupId: this.groupId, userId: this.userId }); this.isChatOpen = false;
     if (notify) this.onAccessEnded(copy(error)); this._emit();
   }
